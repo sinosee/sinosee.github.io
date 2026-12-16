@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#e8f7ff">
+<title>位置跳跳樂</title>
+<style>
+:root{
+  --ink:#2f3a63; --muted:#5b6690;
+  --sky:#8fd3f4; --lemon:#ffd65a; --coral:#ff7a6b; --mint:#7fd6a4; --lilac:#c3aef0;
+  --cream:#fffaf0; --line:#d6e6f5; --shadow:#c9dcf0;
+  --up:#4aa3e0; --down:#8a6fd1; --left:#ff8a5c; --right:#3fbf8a; --between:#f2b52a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html,body{margin:0}
+body{
+  min-height:100dvh;color:var(--ink);
+  font-family:"PingFang HK","PingFang TC","Noto Sans CJK HK","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;
+  background:linear-gradient(180deg,#e8f7ff 0%,#fff6df 60%,#fffaf0 100%);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  -webkit-user-select:none;user-select:none;
+}
+button{font-family:inherit;color:inherit}
+.screen{display:none}
+.screen.on{display:block}
+.wrap{width:min(1100px,calc(100% - 24px));margin:0 auto;padding:14px 0 24px}
+
+/* ---------- home ---------- */
+.hero{display:flex;align-items:center;justify-content:center;gap:18px;text-align:left;margin:6px 0 4px}
+.hero h1{margin:0;font-size:clamp(38px,6vw,64px);letter-spacing:.06em}
+.hero .sub{margin:4px 0 0;font-size:clamp(18px,2.4vw,26px);color:var(--muted);font-weight:700}
+.heroArt{width:clamp(90px,13vw,140px);height:auto;flex:0 0 auto}
+.vocab{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;list-style:none;padding:0;margin:10px 0 14px}
+.vocab li{font-size:clamp(22px,3vw,32px);font-weight:900;background:#fff;border:4px solid var(--c);border-radius:999px;padding:4px 22px;box-shadow:0 4px 0 var(--shadow)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:720px;margin:0 auto 10px}
+.mode{display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:4px solid var(--line);border-radius:22px;padding:10px 16px;cursor:pointer;box-shadow:0 5px 0 var(--shadow)}
+.mode.sel{border-color:#3f8fd6;background:#f0f8ff}
+.mode .mi{font-size:34px}
+.mode .mt{font-size:clamp(20px,2.6vw,28px);font-weight:900}
+.mode .md{font-size:clamp(14px,1.7vw,18px);color:var(--muted);font-weight:700}
+.gameGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:10px}
+.gameCard{position:relative;background:#fff;border:4px solid var(--gc);border-radius:28px;padding:14px 14px 16px;text-align:center;box-shadow:0 7px 0 var(--shadow);display:flex;flex-direction:column;align-items:center;gap:6px}
+.gameCard .art{height:120px;display:grid;place-items:center}
+.gameCard .kicker{margin:0;font-weight:900;color:var(--gc);font-size:clamp(16px,2vw,20px)}
+.gameCard h2{margin:0;font-size:clamp(24px,3vw,34px)}
+.gameCard .lead{margin:0;font-size:clamp(15px,1.8vw,19px);color:var(--muted);font-weight:700;min-height:2.6em}
+.gameCard .best{margin:0;min-height:1.4em;font-size:16px;color:var(--muted);font-weight:700}
+.bigbtn{font-size:clamp(20px,2.6vw,28px);font-weight:900;border:0;border-radius:999px;padding:12px 30px;background:#ffb703;color:#4a3200;box-shadow:0 6px 0 #d99300;cursor:pointer;min-height:56px}
+.bigbtn:active{transform:translateY(3px);box-shadow:0 3px 0 #d99300}
+.bigbtn.alt{background:#fff;border:4px solid var(--line);box-shadow:0 5px 0 var(--shadow);color:var(--ink)}
+.bigbtn.alt:active{box-shadow:0 2px 0 var(--shadow)}
+.bigbtn.blue{background:#4aa3e0;color:#fff;box-shadow:0 6px 0 #2f7ab3}
+.bigbtn.blue:active{box-shadow:0 3px 0 #2f7ab3}
+.bigbtn[disabled]{opacity:.45;cursor:default}
+.foot{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:18px;font-size:18px;font-weight:700;color:var(--muted)}
+.foot img.qr{width:112px;height:auto;border-radius:10px;background:#fff;padding:4px;border:3px solid var(--line)}
+.foot .url{font-size:15px}
+
+/* ---------- play ---------- */
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.iconbtn{font-size:26px;border:3px solid var(--line);background:#fff;border-radius:16px;width:56px;height:52px;cursor:pointer;box-shadow:0 4px 0 var(--shadow)}
+.pill{background:#fff;border:3px solid var(--line);border-radius:999px;padding:6px 16px;font-size:clamp(17px,2.2vw,24px);font-weight:900}
+.pill.score{background:#fff4cc;border-color:#ffd65a}
+.pill.who{background:#e6f0ff;border-color:#9cc3f0}
+.pill.game{background:#f3ecff;border-color:var(--lilac)}
+.spacer{flex:1}
+.sound{font-size:18px;font-weight:700;display:flex;align-items:center;gap:6px}
+.sound input{width:24px;height:24px}
+.bar{height:12px;background:#fff;border:3px solid var(--line);border-radius:999px;margin:8px 0 6px;overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd6a4,#4aa3e0);transition:width .3s}
+.prompt{margin:6px 0 2px;text-align:center;font-size:clamp(26px,3.8vw,44px);font-weight:900;line-height:1.3}
+.prompt .kw{display:inline-block;padding:0 12px;border-radius:14px;color:#fff;margin:0 2px}
+.kw.up{background:var(--up)} .kw.down{background:var(--down)} .kw.left{background:var(--left)} .kw.right{background:var(--right)} .kw.between{background:var(--between)}
+.hint{margin:2px 0 6px;text-align:center;font-size:clamp(15px,1.9vw,21px);color:var(--muted);font-weight:700}
+.stage{position:relative;margin:0 auto;width:100%;background:#fff;border:4px solid var(--line);border-radius:26px;overflow:hidden;box-shadow:0 6px 0 var(--shadow)}
+.stage svg{display:block;width:100%;height:100%}
+.feedback{min-height:1.5em;margin:8px 0 4px;text-align:center;font-size:clamp(22px,3vw,34px);font-weight:900}
+.feedback.ok{color:#1f9d5a}
+.feedback.bad{color:#e0523f}
+.btnRow{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:4px}
+
+/* drag mode */
+.dragWrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:stretch}
+.tray{display:flex;flex-direction:column;gap:12px;justify-content:center;align-items:center;background:#fff;border:4px dashed #bcd6ee;border-radius:26px;padding:12px;min-width:150px}
+.trayTitle{font-weight:900;font-size:clamp(16px,2vw,22px);color:var(--muted)}
+.dragItem{touch-action:none;cursor:grab;display:grid;place-items:center;border-radius:22px;background:#fffdf6;border:4px solid #ffe1a3;box-shadow:0 5px 0 #f3d59a;width:128px;height:128px;position:relative;z-index:5}
+.dragItem svg{width:100px;height:100px;pointer-events:none}
+.dragPlaceholder{visibility:hidden}
+.dragItem.dragging{cursor:grabbing;box-shadow:0 10px 18px rgba(0,0,0,.18);transform:scale(1.06)}
+.dragItem.placed{border-color:#7fd6a4;background:#f1fff6}
+.word{touch-action:none;cursor:grab;font-size:clamp(30px,4vw,46px);font-weight:900;color:#fff;border-radius:20px;padding:8px 22px;min-width:110px;text-align:center;box-shadow:0 5px 0 rgba(0,0,0,.15);position:relative;z-index:5;border:4px solid rgba(255,255,255,.7)}
+.word.up{background:var(--up)} .word.down{background:var(--down)} .word.left{background:var(--left)} .word.right{background:var(--right)} .word.between{background:var(--between)}
+.word.dragging{transform:scale(1.08)}
+.tray.words{flex-direction:row;flex-wrap:wrap;min-width:0}
+.labelTrayRow{margin-top:10px}
+.sentence{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;font-size:clamp(26px,3.6vw,42px);font-weight:900;margin:4px 0}
+.blank{display:inline-grid;place-items:center;min-width:150px;height:78px;border:5px dashed #9bb9d8;border-radius:20px;background:#f4f9ff;vertical-align:middle;padding:0 8px}
+.blank.hover{background:#fff4cc;border-color:#ffb703}
+.blank .word{cursor:grab}
+.zoneGhost{fill:#ffffff;fill-opacity:.0;stroke:#9bb9d8;stroke-width:4;stroke-dasharray:12 10}
+.zoneGhost.hover{fill:#ffd65a;fill-opacity:.35;stroke:#ffb703}
+.zoneGhost.good{fill:#7fd6a4;fill-opacity:.35;stroke:#1f9d5a;stroke-dasharray:none}
+.zoneGhost.bad{fill:#ff7a6b;fill-opacity:.3;stroke:#e0523f;stroke-dasharray:none}
+.zoneGhost.show{fill-opacity:.18}
+
+/* jump mode */
+.jumpStage{touch-action:none}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}
+.controls .grp{display:flex;gap:12px}
+.ctl{touch-action:none;font-size:clamp(26px,3.4vw,38px);font-weight:900;min-width:96px;height:78px;border-radius:22px;border:4px solid var(--line);background:#fff;box-shadow:0 5px 0 var(--shadow);cursor:pointer}
+.ctl:active,.ctl.held{transform:translateY(3px);box-shadow:0 2px 0 var(--shadow);background:#eef6ff}
+.ctl.jump{background:#ffd65a;border-color:#f0bf32;box-shadow:0 5px 0 #d9a51c;min-width:130px}
+.ctl.ok{background:#7fd6a4;border-color:#55b985;box-shadow:0 5px 0 #3f9a6a;color:#0f4d2c;min-width:150px;font-size:clamp(22px,2.8vw,32px)}
+
+/* tap mode */
+.tapItem{cursor:pointer}
+.tapItem .ring{fill:none;stroke:transparent;stroke-width:7}
+.tapItem.sel .ring{stroke:#ffb703}
+.tapItem.good .ring{stroke:#1f9d5a}
+.tapItem.bad .ring{stroke:#e0523f}
+.tapItem.answer .ring{stroke:#1f9d5a;stroke-dasharray:12 8}
+
+/* end */
+.endWrap{text-align:center;padding-top:30px}
+.stars{font-size:clamp(54px,9vw,96px);letter-spacing:.1em}
+.endWrap h2{font-size:clamp(34px,5vw,56px);margin:8px 0}
+.endScore{font-size:clamp(26px,3.6vw,40px);font-weight:900;margin:6px 0}
+.endBtns{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.review{max-width:760px;margin:14px auto 0;text-align:left;background:#fff;border:3px solid var(--line);border-radius:20px;padding:10px 18px;font-size:clamp(16px,2vw,21px);font-weight:700}
+.review li{margin:4px 0}
+
+@media (max-width:760px){
+  .gameGrid{grid-template-columns:1fr}
+  .gameCard{flex-direction:row;flex-wrap:wrap;justify-content:center;text-align:left}
+  .gameCard .art{height:90px}
+  .modes{grid-template-columns:1fr}
+  .dragWrap{grid-template-columns:1fr}
+  .tray{flex-direction:row;min-width:0}
+  .dragItem{width:104px;height:104px}
+  .dragItem svg{width:84px;height:84px}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= HOME ================= -->
+<div id="home" class="screen on">
+  <div class="wrap">
+    <header class="hero">
+      <svg class="heroArt" viewBox="0 0 160 160" aria-hidden="true">
+        <ellipse cx="80" cy="146" rx="52" ry="8" fill="#d6e6f5"/>
+        <g id="heroBunny"></g>
+        <rect x="14" y="118" width="132" height="16" rx="6" fill="#f2b52a" stroke="#c98d12" stroke-width="3"/>
+      </svg>
+      <div>
+        <h1>位置跳跳樂</h1>
+        <p class="sub">小一　認識上、下、左、右和之間</p>
+      </div>
+    </header>
+    <ul class="vocab" aria-label="課題詞語">
+      <li style="--c:var(--up)">上</li><li style="--c:var(--down)">下</li><li style="--c:var(--left)">左</li><li style="--c:var(--right)">右</li><li style="--c:var(--between)">之間</li>
+    </ul>
+
+    <div class="modes" role="group" aria-label="模式">
+      <button type="button" class="mode sel" id="modeStudent" data-mode="student" aria-pressed="true">
+        <div class="mi" aria-hidden="true">🧒</div>
+        <div><div class="mt">學生模式</div><div class="md">直接開始，成績留在這部裝置</div></div>
+      </button>
+      <button type="button" class="mode" id="modeTeacher" data-mode="teacher" aria-pressed="false">
+        <div class="mi" aria-hidden="true">📺</div>
+        <div><div class="mt">老師投影</div><div class="md">課堂示範，不記錄成績</div></div>
+      </button>
+    </div>
+
+    <div class="gameGrid">
+      <article class="gameCard" style="--gc:#ff8a5c">
+        <div class="art" aria-hidden="true">
+          <svg viewBox="0 0 200 120" width="200" height="120">
+            <rect x="78" y="50" width="44" height="40" rx="6" fill="#ffd65a" stroke="#c98d12" stroke-width="3"/>
+            <circle cx="100" cy="26" r="17" fill="#ff7a6b" stroke="#c9503f" stroke-width="3"/>
+            <path d="M100 4 v-2" />
+            <rect x="20" y="96" width="160" height="10" rx="5" fill="#d6e6f5"/>
+            <path d="M150 70 q22 -10 24 -40" stroke="#5b6690" stroke-width="4" fill="none" stroke-dasharray="6 6"/>
+            <path d="M170 24 l6 8 l-10 2 z" fill="#5b6690"/>
+          </svg>
+        </div>
+        <p class="kicker">玩法一　拖拉</p>
+        <h2>拖拉擺位置</h2>
+        <p class="lead">把物件拖到上面、下面、左面、右面或之間；也可把詞語拖進句子。</p>
+        <button type="button" class="bigbtn" data-start="drag">開始</button>
+        <p class="best" id="best-drag"></p>
+      </article>
+      <article class="gameCard" style="--gc:#4aa3e0">
+        <div class="art" aria-hidden="true">
+          <svg viewBox="0 0 200 120" width="200" height="120">
+            <rect x="10" y="100" width="180" height="12" rx="5" fill="#7fd6a4" stroke="#4fa978" stroke-width="3"/>
+            <rect x="80" y="66" width="44" height="34" rx="5" fill="#ffd65a" stroke="#c98d12" stroke-width="3"/>
+            <path d="M36 92 Q70 20 102 58" stroke="#5b6690" stroke-width="4" fill="none" stroke-dasharray="6 6"/>
+            <g transform="translate(84 8) scale(.34)"><g class="bunnyMini"></g></g>
+          </svg>
+        </div>
+        <p class="kicker">玩法二　彈跳</p>
+        <h2>小兔跳跳跳</h2>
+        <p class="lead">控制小兔左右走和跳，跳到指定的位置，再按「我到了！」。</p>
+        <button type="button" class="bigbtn" data-start="jump">開始</button>
+        <p class="best" id="best-jump"></p>
+      </article>
+      <article class="gameCard" style="--gc:#8a6fd1">
+        <div class="art" aria-hidden="true">
+          <svg viewBox="0 0 200 120" width="200" height="120">
+            <rect x="30" y="30" width="140" height="76" rx="10" fill="#fff" stroke="#c3aef0" stroke-width="4"/>
+            <rect x="30" y="64" width="140" height="6" fill="#c3aef0"/>
+            <circle cx="64" cy="48" r="11" fill="#ff7a6b"/>
+            <rect x="118" y="40" width="20" height="18" rx="3" fill="#4aa3e0"/>
+            <circle cx="100" cy="86" r="12" fill="#ffd65a" stroke="#c98d12" stroke-width="3"/>
+            <circle cx="100" cy="86" r="20" fill="none" stroke="#ffb703" stroke-width="5" stroke-dasharray="8 6"/>
+          </svg>
+        </div>
+        <p class="kicker">玩法三　點選</p>
+        <h2>找找在哪裏</h2>
+        <p class="lead">看看架子，點選符合位置描述的物件。</p>
+        <button type="button" class="bigbtn" data-start="tap">開始</button>
+        <p class="best" id="best-tap"></p>
+      </article>
+    </div>
+
+    <div class="foot">
+      <img class="qr" id="qrImg" width="112" height="135" alt="位置跳跳樂遊戲網址二維碼">
+      <div>
+        <p style="margin:0">用平板掃描二維碼，打開這一頁</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PLAY ================= -->
+<div id="play" class="screen">
+  <div class="wrap">
+    <div class="topbar">
+      <button type="button" class="iconbtn" id="btnHome" aria-label="返回主頁">🏠</button>
+      <span class="pill game" id="gamePill">拖拉擺位置</span>
+      <span class="pill" id="prog">第 1／8 題</span>
+      <span class="pill score" id="scorePill">⭐ 0</span>
+      <span class="pill who" id="modePill" hidden>老師投影</span>
+      <span class="spacer"></span>
+      <label class="sound"><input type="checkbox" id="chkSound" checked> 音效</label>
+    </div>
+    <div class="bar" aria-hidden="true"><span id="barFill"></span></div>
+    <p class="prompt" id="prompt"></p>
+    <div class="sentence" id="sentence" hidden></div>
+    <p class="hint" id="hint"></p>
+
+    <!-- drag -->
+    <div id="dragArea">
+      <div class="dragWrap" id="dragWrap">
+        <div class="stage" id="dragStage"></div>
+        <div class="tray" id="tray"><div class="trayTitle">拖動我</div></div>
+      </div>
+      <div class="tray words labelTrayRow" id="wordTray" hidden><div class="trayTitle">把詞語拖到空格：</div></div>
+    </div>
+
+    <!-- jump -->
+    <div id="jumpArea" hidden>
+      <div class="stage jumpStage" id="jumpStage"></div>
+      <div class="controls">
+        <div class="grp">
+          <button type="button" class="ctl" id="btnLeft" aria-label="向左走">◀</button>
+          <button type="button" class="ctl" id="btnRight" aria-label="向右走">▶</button>
+        </div>
+        <button type="button" class="ctl jump" id="btnJump" aria-label="跳">跳 ⬆</button>
+        <button type="button" class="ctl ok" id="btnHere">我到了！</button>
+      </div>
+    </div>
+
+    <!-- tap -->
+    <div id="tapArea" hidden>
+      <div class="stage" id="tapStage"></div>
+    </div>
+
+    <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+    <div class="btnRow">
+      <button type="button" class="bigbtn alt" id="btnRetry" hidden>再試一次</button>
+      <button type="button" class="bigbtn blue" id="btnShow" hidden>看看答案</button>
+      <button type="button" class="bigbtn" id="btnNext" hidden>下一題</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= END ================= -->
+<div id="end" class="screen">
+  <div class="wrap endWrap">
+    <div class="stars" id="endStars" aria-label="星星"></div>
+    <h2 id="endTitle">做得好！</h2>
+    <p class="endScore" id="endScore"></p>
+    <p class="hint" id="endBest"></p>
+    <ul class="review" id="review" hidden></ul>
+    <div class="endBtns">
+      <button type="button" class="bigbtn" id="btnAgain">再玩一次</button>
+      <button type="button" class="bigbtn alt" id="btnMenu">返回主頁</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   位置跳跳樂 — 小一 位置（上、下、左、右、之間）
+   三種玩法：drag 拖拉擺位置 / jump 小兔跳跳跳 / tap 找找在哪裏
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+const QR_DATA = "data:image/png;base64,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";
+$("qrImg").src = QR_DATA;
+
+/* ---------------- cute flat 2D drawings ---------------- */
+function bunnySVG(opts){
+  opts = opts || {};
+  const dir = opts.dir || 1; // 1 faces right
+  return '<g transform="scale(' + dir + ',1)">' +
+    '<ellipse cx="0" cy="0" rx="30" ry="26" fill="#ffffff" stroke="#4b4f6b" stroke-width="4"/>' +
+    '<ellipse cx="-12" cy="-44" rx="9" ry="24" fill="#ffffff" stroke="#4b4f6b" stroke-width="4"/>' +
+    '<ellipse cx="10" cy="-46" rx="9" ry="24" fill="#ffffff" stroke="#4b4f6b" stroke-width="4" transform="rotate(8 10 -46)"/>' +
+    '<ellipse cx="-12" cy="-44" rx="4" ry="15" fill="#ffc1d6"/>' +
+    '<ellipse cx="10" cy="-46" rx="4" ry="15" fill="#ffc1d6" transform="rotate(8 10 -46)"/>' +
+    '<circle cx="0" cy="-16" r="25" fill="#ffffff" stroke="#4b4f6b" stroke-width="4"/>' +
+    '<circle cx="-9" cy="-18" r="3.6" fill="#2f3a63"/><circle cx="11" cy="-18" r="3.6" fill="#2f3a63"/>' +
+    '<circle cx="-8" cy="-19" r="1.2" fill="#fff"/><circle cx="12" cy="-19" r="1.2" fill="#fff"/>' +
+    '<ellipse cx="-15" cy="-10" rx="5" ry="3" fill="#ffb3c7"/><ellipse cx="17" cy="-10" rx="5" ry="3" fill="#ffb3c7"/>' +
+    '<path d="M-2 -12 L4 -12 L1 -8 Z" fill="#ff8aa6"/>' +
+    '<path d="M-4 -6 Q1 -2 6 -6" fill="none" stroke="#2f3a63" stroke-width="2.5" stroke-linecap="round"/>' +
+    '<ellipse cx="-14" cy="22" rx="11" ry="6" fill="#ffffff" stroke="#4b4f6b" stroke-width="3.5"/>' +
+    '<ellipse cx="12" cy="22" rx="11" ry="6" fill="#ffffff" stroke="#4b4f6b" stroke-width="3.5"/>' +
+    '<circle cx="-28" cy="2" r="7" fill="#ffffff" stroke="#4b4f6b" stroke-width="3"/>' +
+    '</g>';
+}
+document.getElementById("heroBunny").innerHTML = '<g transform="translate(80 116) scale(1.05)">' + bunnySVG() + '</g>';
+document.querySelectorAll(".bunnyMini").forEach(g => g.innerHTML = bunnySVG());
+
+const ITEMS = {
+  ball: '<circle cx="0" cy="0" r="40" fill="#ff7a6b" stroke="#b8452f" stroke-width="5"/><path d="M-14 -37 Q-30 0 -14 37" fill="none" stroke="#fff" stroke-width="6"/><path d="M14 -37 Q30 0 14 37" fill="none" stroke="#fff" stroke-width="6"/><circle cx="-14" cy="-16" r="7" fill="#fff" opacity=".7"/>',
+  star: '<path d="M0 -44 L12 -14 L44 -12 L19 8 L27 40 L0 22 L-27 40 L-19 8 L-44 -12 L-12 -14 Z" fill="#ffd65a" stroke="#c9921a" stroke-width="5" stroke-linejoin="round"/>',
+  apple: '<path d="M0 -26 C-20 -44 -46 -30 -42 -2 C-39 22 -20 42 -6 40 C-2 39 2 39 6 40 C20 42 39 22 42 -2 C46 -30 20 -44 0 -26Z" fill="#ef5350" stroke="#a32c2c" stroke-width="5"/><path d="M0 -28 Q2 -42 10 -48" stroke="#6b4a2b" stroke-width="5" fill="none" stroke-linecap="round"/><ellipse cx="16" cy="-40" rx="12" ry="6" fill="#7fd6a4" stroke="#3f9a6a" stroke-width="3" transform="rotate(-25 16 -40)"/>',
+  duck: '<ellipse cx="-4" cy="10" rx="38" ry="26" fill="#ffd65a" stroke="#c9921a" stroke-width="5"/><circle cx="20" cy="-18" r="20" fill="#ffd65a" stroke="#c9921a" stroke-width="5"/><path d="M38 -18 L56 -12 L38 -6 Z" fill="#ff9f43" stroke="#c9721a" stroke-width="3" stroke-linejoin="round"/><circle cx="24" cy="-22" r="3.5" fill="#2f3a63"/><path d="M-40 4 L-54 -6 L-46 14 Z" fill="#ffd65a" stroke="#c9921a" stroke-width="4" stroke-linejoin="round"/><path d="M-16 8 Q-2 -4 10 10 Q-4 20 -16 8Z" fill="#ffe9a3" stroke="#c9921a" stroke-width="3"/>',
+  bear: '<circle cx="-28" cy="-30" r="13" fill="#c98a55" stroke="#7a4e28" stroke-width="4"/><circle cx="28" cy="-30" r="13" fill="#c98a55" stroke="#7a4e28" stroke-width="4"/><circle cx="0" cy="0" r="40" fill="#d99a62" stroke="#7a4e28" stroke-width="5"/><ellipse cx="0" cy="12" rx="18" ry="13" fill="#f6d7b0"/><circle cx="-14" cy="-8" r="4" fill="#2f3a63"/><circle cx="14" cy="-8" r="4" fill="#2f3a63"/><ellipse cx="0" cy="6" rx="6" ry="4" fill="#5a3a22"/><path d="M-7 14 Q0 20 7 14" fill="none" stroke="#5a3a22" stroke-width="3" stroke-linecap="round"/>',
+  gift: '<rect x="-38" y="-22" width="76" height="60" rx="6" fill="#c3aef0" stroke="#7b62b8" stroke-width="5"/><rect x="-42" y="-32" width="84" height="16" rx="5" fill="#d6c6f7" stroke="#7b62b8" stroke-width="5"/><rect x="-8" y="-32" width="16" height="70" fill="#ff7a6b"/><path d="M0 -32 C-20 -52 -34 -30 -4 -32 M0 -32 C20 -52 34 -30 4 -32" fill="#ff9aa0" stroke="#c9503f" stroke-width="3"/>',
+  cat: '<path d="M-30 -22 L-34 -48 L-10 -34 Z M30 -22 L34 -48 L10 -34 Z" fill="#9aa3b5" stroke="#4b5266" stroke-width="4" stroke-linejoin="round"/><circle cx="0" cy="0" r="38" fill="#b4bccb" stroke="#4b5266" stroke-width="5"/><circle cx="-13" cy="-4" r="4" fill="#2f3a63"/><circle cx="13" cy="-4" r="4" fill="#2f3a63"/><path d="M-4 6 L4 6 L0 11 Z" fill="#ff8aa6"/><path d="M-30 4 L-48 0 M-30 10 L-48 14 M30 4 L48 0 M30 10 L48 14" stroke="#4b5266" stroke-width="3" stroke-linecap="round"/>',
+  car: '<rect x="-46" y="-12" width="92" height="28" rx="10" fill="#4aa3e0" stroke="#2a6ea3" stroke-width="5"/><path d="M-26 -12 L-16 -32 L20 -32 L30 -12 Z" fill="#8fd3f4" stroke="#2a6ea3" stroke-width="5" stroke-linejoin="round"/><circle cx="-26" cy="18" r="11" fill="#3a3f55" stroke="#1f2333" stroke-width="3"/><circle cx="26" cy="18" r="11" fill="#3a3f55" stroke="#1f2333" stroke-width="3"/><circle cx="-26" cy="18" r="4" fill="#cfd6e6"/><circle cx="26" cy="18" r="4" fill="#cfd6e6"/>',
+  flower: '<g fill="#ff8fb3" stroke="#c9507a" stroke-width="3"><circle cx="0" cy="-22" r="15"/><circle cx="21" cy="-7" r="15"/><circle cx="13" cy="18" r="15"/><circle cx="-13" cy="18" r="15"/><circle cx="-21" cy="-7" r="15"/></g><circle cx="0" cy="0" r="12" fill="#ffd65a" stroke="#c9921a" stroke-width="3"/>',
+  fish: '<ellipse cx="0" cy="0" rx="34" ry="22" fill="#ff9f43" stroke="#c9721a" stroke-width="5"/><path d="M-30 0 L-52 -18 L-52 18 Z" fill="#ff9f43" stroke="#c9721a" stroke-width="5" stroke-linejoin="round"/><circle cx="16" cy="-5" r="4" fill="#2f3a63"/><path d="M-4 -20 Q4 -32 14 -20" fill="#ffd1a3" stroke="#c9721a" stroke-width="3"/>',
+  book: '<rect x="-40" y="-28" width="80" height="56" rx="5" fill="#7fd6a4" stroke="#3f9a6a" stroke-width="5"/><rect x="-32" y="-20" width="64" height="40" rx="3" fill="#fffdf6"/><path d="M0 -20 V20" stroke="#3f9a6a" stroke-width="3"/>',
+  chick: '<circle cx="0" cy="2" r="36" fill="#ffe07a" stroke="#c9a01a" stroke-width="5"/><circle cx="-12" cy="-6" r="4" fill="#2f3a63"/><circle cx="12" cy="-6" r="4" fill="#2f3a63"/><path d="M-7 6 L7 6 L0 15 Z" fill="#ff9f43" stroke="#c9721a" stroke-width="3" stroke-linejoin="round"/><path d="M-6 -34 Q0 -46 6 -34" fill="none" stroke="#c9a01a" stroke-width="4" stroke-linecap="round"/>'
+};
+const ITEM_NAME = {ball:"皮球", star:"星星", apple:"蘋果", duck:"小鴨", bear:"小熊", gift:"禮物", cat:"小貓", car:"小車", flower:"花", fish:"小魚", book:"書本", chick:"小雞"};
+function itemG(kind, x, y, s){ return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' + ITEMS[kind] + '</g>'; }
+
+/* reference objects (drawn centred at 0,0; w/h given) */
+function boxSVG(w, h, fill, stroke){
+  fill = fill || "#f2c27b"; stroke = stroke || "#a8702f";
+  return '<rect x="' + (-w/2) + '" y="' + (-h/2) + '" width="' + w + '" height="' + h + '" rx="8" fill="' + fill + '" stroke="' + stroke + '" stroke-width="5"/>' +
+    '<path d="M' + (-w/2) + ' ' + (-h/2 + 18) + ' H' + (w/2) + '" stroke="' + stroke + '" stroke-width="4"/>' +
+    '<rect x="-16" y="' + (-h/2 + 4) + '" width="32" height="12" rx="3" fill="#fff3d6" stroke="' + stroke + '" stroke-width="3"/>';
+}
+function tableSVG(w){
+  return '<rect x="' + (-w/2) + '" y="-60" width="' + w + '" height="18" rx="6" fill="#d99a62" stroke="#7a4e28" stroke-width="5"/>' +
+    '<rect x="' + (-w/2 + 16) + '" y="-42" width="16" height="100" rx="4" fill="#c98a55" stroke="#7a4e28" stroke-width="4"/>' +
+    '<rect x="' + (w/2 - 32) + '" y="-42" width="16" height="100" rx="4" fill="#c98a55" stroke="#7a4e28" stroke-width="4"/>';
+}
+function chairSVG(){
+  return '<rect x="-50" y="-120" width="18" height="120" rx="6" fill="#8fd3f4" stroke="#2a6ea3" stroke-width="5"/>' +
+    '<rect x="-50" y="-16" width="104" height="18" rx="6" fill="#4aa3e0" stroke="#2a6ea3" stroke-width="5"/>' +
+    '<rect x="-42" y="2" width="14" height="60" rx="4" fill="#4aa3e0" stroke="#2a6ea3" stroke-width="4"/>' +
+    '<rect x="32" y="2" width="14" height="60" rx="4" fill="#4aa3e0" stroke="#2a6ea3" stroke-width="4"/>';
+}
+function basketSVG(){
+  return '<path d="M-52 -30 L52 -30 L42 40 L-42 40 Z" fill="#f2c27b" stroke="#a8702f" stroke-width="5" stroke-linejoin="round"/>' +
+    '<path d="M-34 -30 Q0 -80 34 -30" fill="none" stroke="#a8702f" stroke-width="6"/>' +
+    '<path d="M-46 -8 H46 M-44 14 H44" stroke="#a8702f" stroke-width="3"/>';
+}
+function shelfSVG(w){ // floating shelf: a plank with side posts going up (used as 下面 space)
+  return '<rect x="' + (-w/2) + '" y="-14" width="' + w + '" height="26" rx="6" fill="#d99a62" stroke="#7a4e28" stroke-width="5"/>';
+}
+
+/* ---------------- sound ---------------- */
+let audioCtx = null;
+function beep(kind){
+  if (!$("chkSound").checked) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = kind === "ok" ? [660, 880] : kind === "jump" ? [520] : kind === "star" ? [660, 880, 1100] : [220];
+    notes.forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = kind === "bad" ? "triangle" : "sine";
+      o.frequency.value = f;
+      const t = audioCtx.currentTime + i * 0.11;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + 0.25);
+    });
+  }catch(e){}
+}
+
+/* ---------------- state ---------------- */
+const GAME_NAME = {drag:"拖拉擺位置", jump:"小兔跳跳跳", tap:"找找在哪裏"};
+let mode = "student";
+let game = "drag";
+let qs = [], qi = 0, stars = 0, attempts = 0, results = [];
+let locked = false;
+
+function show(id){ ["home","play","end"].forEach(s => $(s).classList.toggle("on", s === id)); window.scrollTo(0,0); }
+function shuffle(a){ a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function bestKey(g){ return "p1pos_" + g + "_best"; }
+function getBest(g){ try{ const v = localStorage.getItem(bestKey(g)); return v == null ? null : +v; }catch(e){ return null; } }
+function setBest(g, v){ try{ localStorage.setItem(bestKey(g), String(v)); }catch(e){} }
+function refreshBest(){
+  ["drag","jump","tap"].forEach(g => {
+    const b = getBest(g);
+    $("best-" + g).textContent = (mode === "student" && b != null) ? ("這部裝置最高 ⭐ " + b) : "";
+  });
+}
+function setMode(m){
+  mode = m;
+  $("modeStudent").classList.toggle("sel", m === "student");
+  $("modeTeacher").classList.toggle("sel", m === "teacher");
+  $("modeStudent").setAttribute("aria-pressed", m === "student");
+  $("modeTeacher").setAttribute("aria-pressed", m === "teacher");
+  refreshBest();
+}
+$("modeStudent").onclick = () => setMode("student");
+$("modeTeacher").onclick = () => setMode("teacher");
+
+const POS_WORD = {up:"上面", down:"下面", left:"左面", right:"右面", between:"之間"};
+const POS_LABEL = {up:"上", down:"下", left:"左", right:"右", between:"之間"};
+function kw(pos){ return '<span class="kw ' + pos + '">' + POS_WORD[pos] + '</span>'; }
+
+/* =====================================================================
+   DRAG MODE
+   ===================================================================== */
+const DRAG_QS = [
+  {type:"place", ref:"box", item:"ball", pos:"up"},
+  {type:"place", ref:"table", item:"star", pos:"down"},
+  {type:"place", ref:"chair", item:"duck", pos:"left"},
+  {type:"place", ref:"chair", item:"apple", pos:"right"},
+  {type:"place", ref:"baskets", item:"apple", pos:"between"},
+  {type:"label", pic:"tableUp", ans:"up", tail:"面。"},
+  {type:"label", pic:"chairLeft", ans:"left", tail:"面。"},
+  {type:"label", pic:"giftsBetween", ans:"between", tail:"。"}
+];
+
+/* stage geometry for drag place: 900x520 */
+const DS_W = 900, DS_H = 520;
+function refInfo(ref){
+  if (ref === "box") return {name:"箱子", cx:450, cy:270};
+  if (ref === "chair") return {name:"椅子", cx:450, cy:280};
+  if (ref === "baskets") return {name:"兩個籃子", cx:450, cy:290};
+  if (ref === "table") return {name:"桌子", cx:450, cy:300};
+  if (ref === "table") return {name:"桌子", cx:450, cy:290};
+}
+function drawRef(ref, cx, cy){
+  if (ref === "box") return '<g transform="translate(' + cx + ' ' + cy + ')">' + boxSVG(170, 140) + '</g>';
+  if (ref === "chair") return '<g transform="translate(' + cx + ' ' + (cy + 20) + ')">' + chairSVG() + '</g>';
+  if (ref === "baskets") return '<g transform="translate(' + (cx - 190) + ' ' + cy + ')">' + basketSVG() + '</g><g transform="translate(' + (cx + 190) + ' ' + cy + ')">' + basketSVG() + '</g>';
+  if (ref === "table") return '<g transform="translate(' + cx + ' ' + cy + ')">' + tableSVG(300) + '</g>';
+}
+function zoneRects(ref){
+  const r = refInfo(ref);
+  const Z = {};
+  if (ref === "baskets"){
+    Z.between = {x:r.cx - 95, y:r.cy - 70, w:190, h:140};
+    Z.left = {x:r.cx - 190 - 60 - 130, y:r.cy - 70, w:130, h:140};
+    Z.right = {x:r.cx + 190 + 60, y:r.cy - 70, w:130, h:140};
+    Z.up = {x:r.cx - 95, y:r.cy - 250, w:190, h:120};
+    return Z;
+  }
+  if (ref === "table"){
+    Z.up = {x:r.cx - 75, y:r.cy - 60 - 136, w:150, h:130};
+    Z.down = {x:r.cx - 75, y:r.cy - 38, w:150, h:112};
+    Z.left = {x:r.cx - 150 - 175, y:r.cy - 40, w:150, h:130};
+    Z.right = {x:r.cx + 150 + 25, y:r.cy - 40, w:150, h:130};
+    return Z;
+  }
+  const hw = ref === "chair" ? 60 : 85;
+  Z.up = {x:r.cx - 75, y:r.cy - (ref === "chair" ? 120 : 70) - 140, w:150, h:130};
+  Z.down = {x:r.cx - 75, y:r.cy + (ref === "chair" ? 62 : 70) + 6, w:150, h:120};
+  Z.left = {x:r.cx - hw - 175, y:r.cy - 65, w:150, h:130};
+  Z.right = {x:r.cx + hw + 25, y:r.cy - 65, w:150, h:130};
+  return Z;
+}
+function rectSVG(cls, z, id){
+  return '<rect class="' + cls + '" id="' + id + '" x="' + z.x + '" y="' + z.y + '" width="' + z.w + '" height="' + z.h + '" rx="20"/>';
+}
+function floorSVG(w, y){ return '<rect x="20" y="' + y + '" width="' + (w - 40) + '" height="14" rx="7" fill="#d9ecf7"/>'; }
+
+let dragState = null;
+function renderDrag(q){
+  $("dragArea").hidden = false;
+  const stage = $("dragStage");
+  if (q.type === "place"){
+    $("dragWrap").style.gridTemplateColumns = "";
+    $("tray").hidden = false; $("wordTray").hidden = true; $("sentence").hidden = true;
+    const r = refInfo(q.ref);
+    const Z = zoneRects(q.ref);
+    let s = '<svg viewBox="0 0 ' + DS_W + ' ' + DS_H + '" role="img" aria-label="擺放位置的圖">';
+    s += '<rect width="' + DS_W + '" height="' + DS_H + '" fill="#f7fcff"/>';
+    s += floorSVG(DS_W, 490);
+    for (const k in Z) s += rectSVG("zoneGhost show", Z[k], "zone-" + k);
+    s += drawRef(q.ref, r.cx, r.cy);
+    s += '<g id="placedItem"></g>';
+    s += '</svg>';
+    stage.innerHTML = s;
+    fitStage(stage, DS_W, DS_H);
+    const tray = $("tray");
+    tray.innerHTML = '<div class="trayTitle">拖動我</div><div class="dragItem" id="dragItem" role="button" aria-label="可拖動的' + ITEM_NAME[q.item] + '"><svg viewBox="-60 -60 120 120">' + ITEMS[q.item] + '</svg></div>';
+    $("prompt").innerHTML = '把' + ITEM_NAME[q.item] + '放到' + r.name + '的' + kw(q.pos) + '。';
+    $("hint").textContent = "用手指或滑鼠，把" + ITEM_NAME[q.item] + "拖到虛線框內。";
+    dragState = {q, Z, item:"dragItem"};
+    makeDraggable($("dragItem"), onPlaceDrop, onPlaceMove);
+  } else {
+    $("tray").hidden = true; $("wordTray").hidden = false; $("sentence").hidden = false;
+    renderLabelPic(q);
+    const pics = {
+      tableUp: {subj:"皮球", ref:"桌子"},
+      chairLeft: {subj:"小鴨", ref:"椅子"},
+      giftsBetween: {subj:"小熊", ref:"兩個禮物"}
+    };
+    const p = pics[q.pic];
+    const sen = $("sentence");
+    sen.innerHTML = '<span>' + p.subj + '在' + p.ref + '的</span><span class="blank" id="blank" aria-label="空格"></span><span>' + q.tail + '</span>';
+    $("prompt").textContent = "看圖，把合適的詞語拖到空格裏。";
+    $("hint").textContent = "詞語可以重複使用。拖錯了，可以再拖另一個詞語。";
+    const tray = $("wordTray");
+    tray.innerHTML = '<div class="trayTitle">把詞語拖到空格：</div>' + ["up","down","left","right","between"].map(k =>
+      '<div class="word ' + k + '" data-word="' + k + '" role="button">' + POS_LABEL[k] + '</div>').join("");
+    tray.querySelectorAll(".word").forEach(w => makeDraggable(w, onLabelDrop, onLabelMove, true));
+    dragState = {q};
+  }
+}
+function renderLabelPic(q){
+  const stage = $("dragStage");
+  const W = 900, H = 400;
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '"><rect width="' + W + '" height="' + H + '" fill="#f7fcff"/>';
+  if (q.pic === "tableUp"){
+    s += floorSVG(W, 370);
+    s += drawRef("table", 450, 300);
+    s += itemG("ball", 450, 196, 1);
+  } else if (q.pic === "chairLeft"){
+    s += floorSVG(W, 370);
+    s += '<g transform="translate(470 300)">' + chairSVG() + '</g>';
+    s += itemG("duck", 250, 320, 0.95);
+  } else if (q.pic === "giftsBetween"){
+    s += floorSVG(W, 370);
+    s += itemG("gift", 270, 300, 1.2);
+    s += itemG("gift", 630, 300, 1.2);
+    s += itemG("bear", 450, 306, 1);
+  }
+  s += '</svg>';
+  stage.innerHTML = s;
+  fitStage(stage, W, H);
+}
+function fitStage(stage, w, h){
+  stage.style.aspectRatio = w + " / " + h;
+}
+
+/* generic pointer drag. clone=true keeps original in place and drags a copy */
+function makeDraggable(el, onDrop, onMove, clone){
+  let ghost = null, active = false, pid = null, offX = 0, offY = 0;
+  const start = (e) => {
+    if (locked || active) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    active = true; pid = e.pointerId;
+    const r = el.getBoundingClientRect();
+    // keep the element where it was grabbed (no jump to centre)
+    offX = e.clientX - r.left; offY = e.clientY - r.top;
+    const d = clone ? el.cloneNode(true) : el;
+    d.style.position = 'fixed'; d.style.margin = '0'; d.style.zIndex = '50';
+    d.style.width = r.width + 'px'; d.style.height = r.height + 'px';
+    d.style.left = r.left + 'px'; d.style.top = r.top + 'px';
+    d.classList.add('dragging');
+    if (clone){ d.style.pointerEvents = 'none'; document.body.appendChild(d); ghost = d; }
+    // NOTE: do not move the element in the DOM here; re-parenting releases pointer capture
+    // and breaks touch dragging. A placeholder keeps the tray layout steady.
+    if (!clone){
+      const ph = document.createElement('div');
+      ph.className = 'dragPlaceholder'; ph.style.width = r.width + 'px'; ph.style.height = r.height + 'px';
+      el.parentNode.insertBefore(ph, el); el._ph = ph;
+      document.body.appendChild(el);
+    }
+    window.addEventListener('pointermove', move, {passive:false});
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+  const move = (e) => {
+    if (!active || e.pointerId !== pid) return;
+    e.preventDefault();
+    const d = clone ? ghost : el;
+    d.style.left = (e.clientX - offX) + 'px';
+    d.style.top = (e.clientY - offY) + 'px';
+    if (onMove) onMove(e.clientX, e.clientY);
+  };
+  const end = (e) => {
+    if (!active || (pid != null && e.pointerId !== pid)) return;
+    active = false;
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    if (clone && ghost){ ghost.remove(); ghost = null; }
+    onDrop(e.clientX, e.clientY, el, e.type === 'pointercancel');
+    pid = null;
+  };
+  el.addEventListener('pointerdown', start);
+}
+function moveTo(d, x, y){
+  const w = d.offsetWidth, h = d.offsetHeight;
+  d.style.left = (x - w / 2) + "px";
+  d.style.top = (y - h / 2) + "px";
+}
+function clientToSVG(svg, x, y){
+  const pt = svg.createSVGPoint(); pt.x = x; pt.y = y;
+  const m = svg.getScreenCTM();
+  if (!m) return {x:-999, y:-999};
+  return pt.matrixTransform(m.inverse());
+}
+function inRect(p, z, pad){ pad = pad || 0; return p.x >= z.x - pad && p.x <= z.x + z.w + pad && p.y >= z.y - pad && p.y <= z.y + z.h + pad; }
+function zoneAt(p){
+  if (!dragState || !dragState.Z) return null;
+  for (const k in dragState.Z){ if (inRect(p, dragState.Z[k], 8)) return k; }
+  return null;
+}
+function clearZoneHover(){ document.querySelectorAll(".zoneGhost").forEach(z => z.classList.remove("hover")); }
+function onPlaceMove(x, y){
+  const svg = $("dragStage").querySelector("svg");
+  const k = zoneAt(clientToSVG(svg, x, y));
+  clearZoneHover();
+  if (k) $("zone-" + k).classList.add("hover");
+}
+function returnItemToTray(el){
+  if (el._ph){ el._ph.remove(); el._ph = null; }
+  el.classList.remove("dragging");
+  el.style.position = ""; el.style.left = ""; el.style.top = ""; el.style.width = ""; el.style.height = ""; el.style.zIndex = "";
+  $("tray").appendChild(el);
+}
+function onPlaceDrop(x, y, el, cancelled){
+  clearZoneHover();
+  const q = dragState.q;
+  if (locked || cancelled){ returnItemToTray(el); return; }
+  const svg = $("dragStage").querySelector("svg");
+  const k = zoneAt(clientToSVG(svg, x, y));
+  if (!k){ returnItemToTray(el); return; }
+  const z = dragState.Z[k];
+  const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+  $("placedItem").innerHTML = itemG(q.item, cx, cy, 1);
+  if (el._ph){ el._ph.remove(); el._ph = null; }
+  el.remove();
+  $("zone-" + k).classList.remove("show");
+  judge(k === q.pos, k);
+  if (k === q.pos) $("zone-" + k).classList.add("good"); else $("zone-" + k).classList.add("bad");
+}
+function onLabelMove(x, y){
+  const b = $("blank"); if (!b) return;
+  const r = b.getBoundingClientRect();
+  b.classList.toggle("hover", x >= r.left - 20 && x <= r.right + 20 && y >= r.top - 20 && y <= r.bottom + 20);
+}
+function onLabelDrop(x, y, el, cancelled){
+  const b = $("blank"); if (!b) return;
+  b.classList.remove("hover");
+  if (locked || cancelled) return;
+  const r = b.getBoundingClientRect();
+  const inside = x >= r.left - 20 && x <= r.right + 20 && y >= r.top - 20 && y <= r.bottom + 20;
+  if (!inside) return;
+  const k = el.dataset.word;
+  b.innerHTML = '<span class="word ' + k + '" style="cursor:default">' + POS_LABEL[k] + '</span>';
+  judge(k === dragState.q.ans, k);
+}
+
+function answerText(q){
+  if (game === "drag"){
+    if (q.type === "place") return ITEM_NAME[q.item] + "應該放在" + refInfo(q.ref).name + "的" + POS_WORD[q.pos] + "。";
+    return "答案是「" + POS_LABEL[q.ans] + "」。";
+  }
+  if (game === "jump") return "小兔應該站在" + jumpTargetName(q) + "。";
+  return "答案是" + ITEM_NAME[q.ans] + "。";
+}
+function judge(correct, chosen){
+  const q = qs[qi];
+  if (correct){
+    locked = true;
+    if (attempts === 0){ stars++; results[qi] = true; }
+    $("scorePill").textContent = "⭐ " + stars;
+    $("feedback").textContent = attempts === 0 ? "答對了！⭐" : "答對了！";
+    $("feedback").className = "feedback ok";
+    beep("ok");
+    $("btnRetry").hidden = true; $("btnShow").hidden = true; $("btnNext").hidden = false;
+    $("btnNext").textContent = qi === qs.length - 1 ? "看看成績" : "下一題";
+  } else {
+    attempts++;
+    $("feedback").className = "feedback bad";
+    beep("bad");
+    if (attempts === 1){
+      $("feedback").textContent = "再想一想！" + (chosen ? ("你放在" + POS_WORD[chosen] + "。") : "");
+      if (game === "tap") $("feedback").textContent = "再想一想！";
+      if (game === "jump") $("feedback").textContent = "再想一想！小兔現在不在" + jumpTargetName(q) + "。";
+      $("btnRetry").hidden = false;
+    } else {
+      locked = true;
+      results[qi] = false;
+      $("feedback").textContent = "答案：" + answerText(q);
+      showAnswer(q);
+      $("btnRetry").hidden = true; $("btnNext").hidden = false;
+      $("btnNext").textContent = qi === qs.length - 1 ? "看看成績" : "下一題";
+    }
+  }
+}
+function showAnswer(q){
+  if (game === "drag"){
+    if (q.type === "place"){
+      const z = dragState.Z[q.pos];
+      $("placedItem").innerHTML = itemG(q.item, z.x + z.w / 2, z.y + z.h / 2, 1);
+      document.querySelectorAll(".zoneGhost").forEach(e => e.classList.remove("bad"));
+      $("zone-" + q.pos).classList.add("good");
+    } else {
+      $("blank").innerHTML = '<span class="word ' + q.ans + '" style="cursor:default">' + POS_LABEL[q.ans] + '</span>';
+    }
+  } else if (game === "jump"){
+    jump.showGoal = true;
+  } else if (game === "tap"){
+    document.querySelectorAll(".tapItem").forEach(g => { if (g.dataset.item === q.ans) g.classList.add("answer"); });
+  }
+}
+$("btnRetry").onclick = () => {
+  $("btnRetry").hidden = true;
+  $("feedback").textContent = "";
+  renderQuestion(true);
+};
+
+/* =====================================================================
+   JUMP MODE (Mario-like bounce)
+   ===================================================================== */
+const JW = 960, JH = 540, GROUND = 470;
+const JUMP_QS = [
+  {layout:"crate", pos:"up"},
+  {layout:"crate", pos:"left"},
+  {layout:"crate", pos:"right"},
+  {layout:"bridge", pos:"down"},
+  {layout:"two", pos:"between"},
+  {layout:"two", pos:"left"},
+  {layout:"bridge", pos:"up"},
+  {layout:"crateHigh", pos:"up"}
+];
+function jumpTargetName(q){
+  const names = {crate:"木箱", crateHigh:"木箱", bridge:"木橋", two:"兩個木箱"};
+  if (q.pos === "between") return "兩個木箱之間";
+  return names[q.layout] + "的" + POS_WORD[q.pos];
+}
+const jump = {x:120, y:GROUND, vx:0, vy:0, onGround:true, face:1, squash:0, plats:[], goal:null, keys:{}, showGoal:false, raf:0, last:0, running:false, q:null};
+function layoutPlats(layout){
+  // platforms: {x,y,w,h,kind}
+  const P = [{x:0, y:GROUND, w:JW, h:JH - GROUND, kind:"ground"}];
+  if (layout === "crate") P.push({x:430, y:GROUND - 100, w:110, h:100, kind:"crate"});
+  if (layout === "crateHigh") P.push({x:430, y:GROUND - 130, w:110, h:130, kind:"crate"});
+  if (layout === "bridge"){
+    P.push({x:330, y:GROUND - 190, w:300, h:26, kind:"bridge"});
+    P.push({x:330, y:GROUND - 190, w:22, h:190, kind:"post"});
+    P.push({x:608, y:GROUND - 190, w:22, h:190, kind:"post"});
+  }
+  if (layout === "two"){
+    P.push({x:290, y:GROUND - 100, w:100, h:100, kind:"crate"});
+    P.push({x:580, y:GROUND - 100, w:100, h:100, kind:"crate"});
+  }
+  return P;
+}
+function solidPlats(){ return jump.plats.filter(p => p.kind !== "post"); }
+function goalFor(q){
+  const P = jump.plats;
+  if (q.layout === "crate" || q.layout === "crateHigh"){
+    const c = P.find(p => p.kind === "crate");
+    if (q.pos === "up") return {x:c.x, w:c.w, surf:c.y};
+    if (q.pos === "left") return {x:c.x - 120, w:110, surf:GROUND};
+    if (q.pos === "right") return {x:c.x + c.w + 10, w:110, surf:GROUND};
+  }
+  if (q.layout === "bridge"){
+    if (q.pos === "down") return {x:352, w:256, surf:GROUND};
+    if (q.pos === "up") return {x:352, w:256, surf:GROUND - 190};
+    if (q.pos === "left") return {x:190, w:130, surf:GROUND};
+    if (q.pos === "right") return {x:640, w:130, surf:GROUND};
+  }
+  if (q.layout === "two"){
+    const cs = P.filter(p => p.kind === "crate");
+    if (q.pos === "between") return {x:cs[0].x + cs[0].w, w:cs[1].x - cs[0].x - cs[0].w, surf:GROUND};
+    if (q.pos === "left") return {x:cs[0].x - 130, w:120, surf:GROUND};
+    if (q.pos === "right") return {x:cs[1].x + cs[1].w + 10, w:120, surf:GROUND};
+    if (q.pos === "up") return {x:cs[0].x, w:cs[0].w, surf:cs[0].y};
+  }
+  return null;
+}
+function renderJump(q, retry){
+  $("jumpArea").hidden = false;
+  jump.q = q;
+  if (!retry){ jump.plats = layoutPlats(q.layout); jump.goal = goalFor(q); }
+  jump.x = q.layout === "two" ? 110 : 120; jump.y = GROUND; jump.vx = 0; jump.vy = 0; jump.onGround = true; jump.face = 1; jump.showGoal = false;
+  $("prompt").innerHTML = '控制小兔，站到' + (q.pos === "between" ? ('兩個木箱' + kw("between")) : (jumpTargetName(q).replace(POS_WORD[q.pos], "") + kw(q.pos))) + '，然後按「我到了！」。';
+  $("hint").textContent = "用方向按鈕或鍵盤 ← → 移動，按「跳」或空白鍵跳起。站好位置後按 Enter 或「我到了！」。";
+  $("btnHere").disabled = false;
+  if (!jump.running){ jump.running = true; jump.last = performance.now(); jump.raf = requestAnimationFrame(jumpLoop); }
+}
+function stopJump(){ jump.running = false; cancelAnimationFrame(jump.raf); jump.keys = {}; }
+function jumpLoop(t){
+  if (!jump.running) return;
+  const dt = Math.min(0.033, (t - jump.last) / 1000 || 0.016); jump.last = t;
+  stepJump(dt);
+  drawJump();
+  jump.raf = requestAnimationFrame(jumpLoop);
+}
+const BW = 26, BH = 66; // bunny half width, height (feet at y)
+function stepJump(dt){
+  const left = jump.keys.left, right = jump.keys.right;
+  const speed = 300;
+  jump.vx = left && !right ? -speed : right && !left ? speed : 0;
+  if (jump.vx < 0) jump.face = -1; if (jump.vx > 0) jump.face = 1;
+  // horizontal
+  let nx = jump.x + jump.vx * dt;
+  for (const p of solidPlats()){
+    if (p.kind === "ground") continue;
+    const top = p.y, bot = p.y + p.h;
+    if (jump.y > top + 2 && jump.y - BH < bot){
+      if (jump.vx > 0 && jump.x + BW <= p.x + 1 && nx + BW > p.x) nx = p.x - BW;
+      if (jump.vx < 0 && jump.x - BW >= p.x + p.w - 1 && nx - BW < p.x + p.w) nx = p.x + p.w + BW;
+    }
+  }
+  jump.x = Math.max(BW + 4, Math.min(JW - BW - 4, nx));
+  // vertical
+  jump.vy += 1900 * dt;
+  let ny = jump.y + jump.vy * dt;
+  let landed = false;
+  for (const p of solidPlats()){
+    if (jump.x + BW > p.x && jump.x - BW < p.x + p.w){
+      if (jump.vy >= 0 && jump.y <= p.y + 1 && ny >= p.y){ ny = p.y; jump.vy = 0; landed = true; }
+      // head hits underside of bridge
+      const bot = p.y + p.h;
+      if (p.kind !== "ground" && jump.vy < 0 && jump.y - BH >= bot - 1 && ny - BH <= bot){ ny = bot + BH; jump.vy = 0; }
+    }
+  }
+  if (landed && !jump.onGround){ jump.squash = 0.18; beep("jump"); }
+  jump.onGround = landed;
+  jump.y = ny;
+  if (jump.squash > 0) jump.squash -= dt;
+}
+function doJump(){ if (!jump.running || locked) return; if (jump.onGround){ jump.vy = -960; jump.onGround = false; beep("jump"); } }
+function drawJump(){
+  const stage = $("jumpStage");
+  let s = '<svg viewBox="0 0 ' + JW + ' ' + JH + '">';
+  s += '<rect width="' + JW + '" height="' + JH + '" fill="#dff3ff"/>';
+  // clouds
+  s += '<g fill="#ffffff" opacity=".9"><ellipse cx="170" cy="80" rx="60" ry="24"/><ellipse cx="210" cy="66" rx="40" ry="26"/><ellipse cx="760" cy="100" rx="70" ry="26"/><ellipse cx="800" cy="84" rx="40" ry="26"/></g>';
+  // hills
+  s += '<ellipse cx="200" cy="' + GROUND + '" rx="260" ry="120" fill="#c9efd3"/><ellipse cx="780" cy="' + GROUND + '" rx="300" ry="150" fill="#bfe9cb"/>';
+  for (const p of jump.plats){
+    if (p.kind === "ground"){
+      s += '<rect x="0" y="' + p.y + '" width="' + JW + '" height="' + p.h + '" fill="#8fd18a"/>';
+      s += '<rect x="0" y="' + p.y + '" width="' + JW + '" height="12" fill="#6fbf73"/>';
+    } else if (p.kind === "crate"){
+      s += '<rect x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" rx="6" fill="#f2c27b" stroke="#a8702f" stroke-width="5"/>';
+      s += '<path d="M' + p.x + ' ' + p.y + ' L' + (p.x + p.w) + ' ' + (p.y + p.h) + ' M' + (p.x + p.w) + ' ' + p.y + ' L' + p.x + ' ' + (p.y + p.h) + '" stroke="#c9914b" stroke-width="4"/>';
+    } else if (p.kind === "bridge"){
+      s += '<rect x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" rx="6" fill="#d99a62" stroke="#7a4e28" stroke-width="5"/>';
+    } else if (p.kind === "post"){
+      s += '<rect x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" fill="#c98a55" stroke="#7a4e28" stroke-width="4"/>';
+    }
+  }
+  if (jump.showGoal && jump.goal){
+    const g = jump.goal;
+    s += '<rect x="' + g.x + '" y="' + (g.surf - 80) + '" width="' + g.w + '" height="80" rx="14" fill="#7fd6a4" fill-opacity=".35" stroke="#1f9d5a" stroke-width="5" stroke-dasharray="12 8"/>';
+    s += '<path d="M' + (g.x + g.w/2) + ' ' + (g.surf - 120) + ' v30 m-12 -12 l12 12 l12 -12" stroke="#1f9d5a" stroke-width="6" fill="none" stroke-linecap="round"/>';
+  }
+  const sq = jump.squash > 0 ? 0.86 : 1;
+  s += '<ellipse cx="' + jump.x + '" cy="' + (jump.y + 2) + '" rx="30" ry="6" fill="#2f3a63" opacity=".15"/>';
+  s += '<g transform="translate(' + jump.x + ' ' + (jump.y - 27 * sq) + ') scale(' + (1 / sq * 0.95) + ',' + (sq * 0.95) + ')">' + bunnySVG({dir:jump.face}) + '</g>';
+  s += '</svg>';
+  stage.innerHTML = s;
+  stage.style.aspectRatio = JW + " / " + JH;
+}
+function checkHere(){
+  if (locked || !jump.running) return;
+  const g = jump.goal;
+  const onSurf = Math.abs(jump.y - g.surf) < 4;
+  const inside = jump.x > g.x + 6 && jump.x < g.x + g.w - 6;
+  judge(onSurf && inside);
+  if (!(onSurf && inside) && attempts >= 2){ jump.showGoal = true; }
+  if (locked) $("btnHere").disabled = true;
+}
+$("btnHere").onclick = checkHere;
+function holdBtn(id, key){
+  const b = $(id);
+  const on = (e) => { e.preventDefault(); jump.keys[key] = true; b.classList.add("held"); try{ b.setPointerCapture(e.pointerId); }catch(err){} };
+  const off = () => { jump.keys[key] = false; b.classList.remove("held"); };
+  b.addEventListener("pointerdown", on);
+  b.addEventListener("pointerup", off);
+  b.addEventListener("pointercancel", off);
+  b.addEventListener("lostpointercapture", off);
+}
+holdBtn("btnLeft", "left"); holdBtn("btnRight", "right");
+$("btnJump").addEventListener("pointerdown", (e) => { e.preventDefault(); doJump(); });
+window.addEventListener("keydown", (e) => {
+  if (!jump.running || $("play").classList.contains("on") === false) return;
+  if (e.key === "ArrowLeft"){ jump.keys.left = true; e.preventDefault(); }
+  if (e.key === "ArrowRight"){ jump.keys.right = true; e.preventDefault(); }
+  if (e.key === " " || e.key === "ArrowUp"){ if (!e.repeat) doJump(); e.preventDefault(); }
+  if (e.key === "Enter"){ if (!e.repeat && $("btnNext").hidden) checkHere(); }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft") jump.keys.left = false;
+  if (e.key === "ArrowRight") jump.keys.right = false;
+});
+
+/* =====================================================================
+   TAP MODE
+   ===================================================================== */
+const TAP_QS = [
+  {scene:"A", pos:"up", ans:"star"},
+  {scene:"A", pos:"down", ans:"ball"},
+  {scene:"A", pos:"left", ans:"duck"},
+  {scene:"B", pos:"right", ans:"apple"},
+  {scene:"B", pos:"between", ans:"bear"},
+  {scene:"B", pos:"up", ans:"chick"}
+];
+// shelf scenes: 3 columns x 2 rows. centre cell holds the reference.
+const SCENES = {
+  A: {ref:"gift", refName:"禮物", cells:{tl:"star", tr:"fish", ml:"duck", mr:"car", bl:"ball", br:"book"}},
+  B: {ref:"basket", refName:"兩個籃子", cells:{tl:"flower", tr:"chick", ml:"cat", mr:"apple", bm:"bear"}}
+};
+function renderTap(q){
+  $("tapArea").hidden = false;
+  const W = 900, H = 520;
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '"><rect width="' + W + '" height="' + H + '" fill="#f7fcff"/>';
+  const put = (kind, x, y) => {
+    let g = '<g class="tapItem" data-item="' + kind + '" role="button" aria-label="' + ITEM_NAME[kind] + '">';
+    g += '<circle class="ring" cx="' + x + '" cy="' + y + '" r="66"/>';
+    g += '<circle cx="' + x + '" cy="' + y + '" r="66" fill="#ffffff" fill-opacity="0.01"/>';
+    g += itemG(kind, x, y, 1);
+    g += '</g>';
+    s += g;
+  };
+  if (q.scene === "A"){
+    // 3 x 3 格子櫃：禮物盒在正中間
+    s += '<rect x="60" y="20" width="780" height="490" rx="18" fill="#fff8ea" stroke="#e6c48a" stroke-width="6"/>';
+    [183, 346].forEach(y => { s += '<rect x="60" y="' + y + '" width="780" height="14" fill="#e0b878"/>'; });
+    [320, 580].forEach(x => { s += '<rect x="' + x + '" y="20" width="12" height="490" fill="#ecc992"/>'; });
+    s += '<g transform="translate(450 262)">' + boxSVG(116, 96, "#c3aef0", "#7b62b8") + '</g>';
+    put("star", 450, 100);
+    put("ball", 450, 428);
+    put("duck", 190, 262);
+    put("car", 710, 262);
+    put("fish", 190, 100);
+    put("book", 710, 428);
+  } else {
+    s += '<rect x="40" y="40" width="820" height="440" rx="18" fill="#fff8ea" stroke="#e6c48a" stroke-width="6"/>';
+    s += '<rect x="40" y="462" width="820" height="18" fill="#e0b878"/>';
+    s += '<g transform="translate(375 385) scale(.85)">' + basketSVG() + '</g>';
+    s += '<g transform="translate(525 385) scale(.85)">' + basketSVG() + '</g>';
+    put("bear", 450, 385);
+    put("chick", 450, 170);
+    put("cat", 160, 385);
+    put("apple", 745, 385);
+    put("flower", 170, 170);
+    put("duck", 735, 170);
+  }
+  s += '</svg>';
+  $("tapStage").innerHTML = s;
+  $("tapStage").style.aspectRatio = W + " / " + H;
+  const refWord = q.scene === "A" ? "禮物盒" : "兩個籃子";
+  if (q.pos === "between") $("prompt").innerHTML = '哪一個物件在' + refWord + kw("between") + '？';
+  else $("prompt").innerHTML = '哪一個物件在' + refWord + '的' + kw(q.pos) + '？';
+  $("hint").textContent = "點選一個物件作答。";
+  $("tapStage").querySelectorAll(".tapItem").forEach(g => {
+    g.addEventListener("click", () => {
+      if (locked) return;
+      $("tapStage").querySelectorAll(".tapItem").forEach(x => x.classList.remove("sel", "bad"));
+      const k = g.dataset.item;
+      if (k === q.ans){ g.classList.add("good"); judge(true); }
+      else { g.classList.add("bad"); judge(false); }
+    });
+  });
+}
+
+/* =====================================================================
+   flow
+   ===================================================================== */
+function startGame(g){
+  game = g;
+  if (g === "drag") qs = DRAG_QS.map(q => Object.assign({}, q));
+  if (g === "jump") qs = JUMP_QS.map(q => Object.assign({}, q));
+  if (g === "tap") qs = TAP_QS.map(q => Object.assign({}, q));
+  qi = 0; stars = 0; results = [];
+  $("gamePill").textContent = GAME_NAME[g];
+  $("modePill").hidden = mode !== "teacher";
+  show("play");
+  renderQuestion(false);
+}
+function renderQuestion(retry){
+  const q = qs[qi];
+  if (!retry){ attempts = 0; locked = false; }
+  $("prog").textContent = "第 " + (qi + 1) + "／" + qs.length + " 題";
+  $("barFill").style.width = (qi / qs.length * 100) + "%";
+  $("scorePill").textContent = "⭐ " + stars;
+  if (!retry){ $("feedback").textContent = ""; $("feedback").className = "feedback"; }
+  $("btnNext").hidden = true; $("btnShow").hidden = true;
+  $("dragArea").hidden = true; $("jumpArea").hidden = true; $("tapArea").hidden = true;
+  $("sentence").hidden = true;
+  if (game !== "jump") stopJump();
+  if (game === "drag") renderDrag(q);
+  if (game === "jump") renderJump(q, retry);
+  if (game === "tap") renderTap(q);
+}
+$("btnNext").onclick = () => {
+  if (qi < qs.length - 1){ qi++; renderQuestion(false); }
+  else finish();
+};
+function finish(){
+  stopJump();
+  $("barFill").style.width = "100%";
+  const n = qs.length;
+  const st = stars >= n - 1 ? 3 : stars >= Math.ceil(n * 0.7) ? 2 : stars >= Math.ceil(n * 0.4) ? 1 : 0;
+  $("endStars").textContent = "★".repeat(st) + "☆".repeat(3 - st);
+  $("endTitle").textContent = st === 3 ? "太棒了！" : st >= 1 ? "做得好！" : "再試一次吧！";
+  $("endScore").textContent = GAME_NAME[game] + "：第一次就答對 " + stars + "／" + n + " 題";
+  if (mode === "student"){
+    const b = getBest(game);
+    if (b == null || stars > b) setBest(game, stars);
+    $("endBest").textContent = "這部裝置最高 ⭐ " + getBest(game);
+  } else {
+    $("endBest").textContent = "老師投影模式，不記錄成績。";
+  }
+  const wrong = [];
+  results.forEach((r, i) => { if (r === false) wrong.push(qs[i]); });
+  const rev = $("review");
+  if (wrong.length){
+    rev.hidden = false;
+    rev.innerHTML = "<li>再看看這些題目：</li>" + wrong.map(q => "<li>" + questionSummary(q) + "　" + answerText(q) + "</li>").join("");
+  } else rev.hidden = true;
+  beep("star");
+  refreshBest();
+  show("end");
+}
+function questionSummary(q){
+  const save = game;
+  if (save === "drag"){
+    if (q.type === "place") return "把" + ITEM_NAME[q.item] + "放到" + refInfo(q.ref).name + "的" + POS_WORD[q.pos];
+    const pics = {tableUp:"皮球在桌子的＿＿面", chairLeft:"小鴨在椅子的＿＿面", giftsBetween:"小熊在兩個禮物＿＿"};
+    return pics[q.pic];
+  }
+  if (save === "jump") return "小兔站到" + jumpTargetName(q);
+  const refWord = q.scene === "A" ? "禮物盒" : "兩個籃子";
+  return "哪一個物件在" + refWord + (q.pos === "between" ? "之間" : "的" + POS_WORD[q.pos]);
+}
+document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startGame(b.dataset.start));
+$("btnHome").onclick = () => { stopJump(); refreshBest(); show("home"); };
+$("btnAgain").onclick = () => startGame(game);
+$("btnMenu").onclick = () => { refreshBest(); show("home"); };
+
+/* fix scene A overlap: book was drawn on top of car; remove book */
+(function(){ SCENES.A.cells.br = null; })();
+
+/* expose for tests */
+window.__game = {
+  state: () => ({game, qi, stars, attempts, locked, mode, q: qs[qi], results: results.slice()}),
+  jump: () => ({x: jump.x, y: jump.y, onGround: jump.onGround, goal: jump.goal, running: jump.running}),
+  dragZones: () => dragState && dragState.Z,
+  start: startGame
+};
+refreshBest();
+</script>
+</body>
+</html>
