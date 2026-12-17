@@ -301,12 +301,37 @@ const TOOL_ART = {
     return '<rect x="2" y="'+(h*0.14)+'" width="'+(w-4)+'" height="'+(h*0.72)+'" rx="'+(h*0.16)+'" fill="#ffd6e0" stroke="#d2557a" stroke-width="4"/>' +
       '<path d="M'+(w*0.34)+' '+(h*0.14)+' V'+(h*0.86)+'" stroke="#d2557a" stroke-width="3"/>' +
       '<rect x="2" y="'+(h*0.14)+'" width="'+(w*0.34)+'" height="'+(h*0.72)+'" rx="'+(h*0.16)+'" fill="#9fd3f5" stroke="#4d8fc4" stroke-width="4"/>'; },
-  palm: function(w,h){ let s='<g fill="#ffd9b8" stroke="#d99a6c" stroke-width="4" stroke-linejoin="round">';
-    s += '<rect x="'+(w*0.02)+'" y="'+(h*0.40)+'" width="'+(w*0.30)+'" height="'+(h*0.22)+'" rx="'+(h*0.11)+'"/>';
-    [0.10,0.30,0.50,0.68].forEach(function(f,i){ s += '<rect x="'+(w*0.30)+'" y="'+(h*f)+'" width="'+(w*(i===3?0.50:0.64))+'" height="'+(h*0.19)+'" rx="'+(h*0.095)+'"/>'; });
-    s += '<rect x="'+(w*0.22)+'" y="'+(h*0.14)+'" width="'+(w*0.56)+'" height="'+(h*0.76)+'" rx="'+(h*0.24)+'"/></g>';
-    s += face(w*0.50, h*0.50, h/60);
-    return s; },
+  palm: function(w,h){
+    // 打開的手掌：四隻手指向上、拇指在左，掌心在下。手指和掌心用同一個輪廓畫，手指之間留空隙
+    const ink="#d99a6c", sw=Math.max(2.5, Math.min(w,h)*0.04);
+    const X=function(v){ return (w*v).toFixed(2); }, Y=function(v){ return (h*v).toFixed(2); };
+    const d = 'M'+X(.36)+' '+Y(.95)+
+      ' Q'+X(.30)+' '+Y(.93)+' '+X(.27)+' '+Y(.82)+
+      ' L'+X(.13)+' '+Y(.60)+
+      ' Q'+X(.09)+' '+Y(.52)+' '+X(.15)+' '+Y(.47)+
+      ' Q'+X(.20)+' '+Y(.43)+' '+X(.25)+' '+Y(.51)+
+      ' L'+X(.33)+' '+Y(.62)+
+      ' L'+X(.31)+' '+Y(.22)+
+      ' Q'+X(.305)+' '+Y(.12)+' '+X(.365)+' '+Y(.12)+
+      ' Q'+X(.42)+' '+Y(.12)+' '+X(.42)+' '+Y(.22)+
+      ' L'+X(.43)+' '+Y(.40)+
+      ' L'+X(.435)+' '+Y(.11)+
+      ' Q'+X(.44)+' '+Y(.02)+' '+X(.495)+' '+Y(.02)+
+      ' Q'+X(.55)+' '+Y(.02)+' '+X(.55)+' '+Y(.11)+
+      ' L'+X(.55)+' '+Y(.39)+
+      ' L'+X(.565)+' '+Y(.15)+
+      ' Q'+X(.57)+' '+Y(.06)+' '+X(.625)+' '+Y(.06)+
+      ' Q'+X(.68)+' '+Y(.06)+' '+X(.675)+' '+Y(.15)+
+      ' L'+X(.665)+' '+Y(.41)+
+      ' L'+X(.69)+' '+Y(.26)+
+      ' Q'+X(.70)+' '+Y(.18)+' '+X(.745)+' '+Y(.19)+
+      ' Q'+X(.79)+' '+Y(.20)+' '+X(.785)+' '+Y(.28)+
+      ' L'+X(.75)+' '+Y(.62)+
+      ' Q'+X(.74)+' '+Y(.82)+' '+X(.66)+' '+Y(.95)+
+      ' Z';
+    return '<path d="'+d+'" fill="#ffd9b8" stroke="'+ink+'" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+X(.37)+' '+Y(.66)+' Q'+X(.45)+' '+Y(.60)+' '+X(.56)+' '+Y(.64)+'" fill="none" stroke="'+ink+'" stroke-width="'+(sw*0.6).toFixed(2)+'" stroke-linecap="round" opacity=".55"/>' +
+      '<path d="M'+X(.40)+' '+Y(.78)+' Q'+X(.50)+' '+Y(.73)+' '+X(.62)+' '+Y(.77)+'" fill="none" stroke="'+ink+'" stroke-width="'+(sw*0.6).toFixed(2)+'" stroke-linecap="round" opacity=".55"/>'; },
   arm: function(w,h){
     const ink="#d99a6c", sw=Math.max(3,h*0.05);
     return '<path d="M'+(w*0.02)+' '+(h*0.14)+' Q'+(w*0.13)+' '+(h*0.5)+' '+(w*0.02)+' '+(h*0.86)+' L'+(w*0.30)+' '+(h*0.80)+' Q'+(w*0.36)+' '+(h*0.5)+' '+(w*0.30)+' '+(h*0.20)+' Z" fill="#7fb7f0" stroke="#3f7fc4" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
