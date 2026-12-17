@@ -687,6 +687,25 @@ function answerText(q){
   if (game === "jump") return "小兔應該站在" + jumpTargetName(q) + "。";
   return "答案是" + ITEM_NAME[q.ans] + "。";
 }
+// 做完一題後自動前往下一題：答對後稍等片刻；顯示答案後多留一會讓學生看清楚
+const AUTO_OK_MS = 1500, AUTO_ANS_MS = 2800;
+let autoTimer = 0, autoToken = 0;
+function cancelAdvance(){ clearTimeout(autoTimer); autoTimer = 0; autoToken++; }
+function scheduleAdvance(ms){
+  cancelAdvance();
+  const tok = autoToken;
+  autoTimer = setTimeout(() => {
+    if (tok !== autoToken) return;
+    autoTimer = 0;
+    if (!$("play").classList.contains("on") || !locked) return;
+    goNext();
+  }, ms);
+}
+function goNext(){
+  cancelAdvance();
+  if (qi < qs.length - 1){ qi++; renderQuestion(false); }
+  else finish();
+}
 function judge(correct, chosen){
   const q = qs[qi];
   if (correct){
@@ -696,8 +715,8 @@ function judge(correct, chosen){
     $("feedback").textContent = attempts === 0 ? "答對了！⭐" : "答對了！";
     $("feedback").className = "feedback ok";
     beep("ok");
-    $("btnRetry").hidden = true; $("btnShow").hidden = true; $("btnNext").hidden = false;
-    $("btnNext").textContent = qi === qs.length - 1 ? "看看成績" : "下一題";
+    $("btnRetry").hidden = true; $("btnShow").hidden = true; $("btnNext").hidden = true;
+    scheduleAdvance(AUTO_OK_MS);
   } else {
     attempts++;
     $("feedback").className = "feedback bad";
@@ -712,8 +731,8 @@ function judge(correct, chosen){
       results[qi] = false;
       $("feedback").textContent = "答案：" + answerText(q);
       showAnswer(q);
-      $("btnRetry").hidden = true; $("btnNext").hidden = false;
-      $("btnNext").textContent = qi === qs.length - 1 ? "看看成績" : "下一題";
+      $("btnRetry").hidden = true; $("btnNext").hidden = true;
+      scheduleAdvance(AUTO_ANS_MS);
     }
   }
 }
@@ -805,7 +824,7 @@ function renderJump(q, retry){
   if (!retry){ jump.plats = layoutPlats(q.layout); jump.goal = goalFor(q); }
   jump.x = q.layout === "two" ? 110 : 120; jump.y = GROUND; jump.vx = 0; jump.vy = 0; jump.onGround = true; jump.face = 1; jump.showGoal = false;
   $("prompt").innerHTML = '控制小兔，站到' + (q.pos === "between" ? ('兩個木箱' + kw("between")) : (jumpTargetName(q).replace(POS_WORD[q.pos], "") + kw(q.pos))) + '，然後按「我到了！」。';
-  $("hint").textContent = "用方向按鈕或鍵盤 ← → 移動，按「跳」或空白鍵跳起。站好位置後按 Enter 或「我到了！」。";
+  $("hint").textContent = "用方向按鈕或鍵盤 ← → 移動，小兔可以直接走過木箱。走到木箱的位置，按「跳」或空白鍵，就可以跳上木箱。站好位置後按 Enter 或「我到了！」。";
   $("btnHere").disabled = false;
   if (!jump.running){ jump.running = true; jump.last = performance.now(); jump.raf = requestAnimationFrame(jumpLoop); }
 }
@@ -826,7 +845,7 @@ function stepJump(dt){
   // horizontal
   let nx = jump.x + jump.vx * dt;
   for (const p of solidPlats()){
-    if (p.kind === "ground") continue;
+    if (p.kind === "ground" || p.kind === "crate") continue; // 木箱不會阻住小兔左右走
     const top = p.y, bot = p.y + p.h;
     if (jump.y > top + 2 && jump.y - BH < bot){
       if (jump.vx > 0 && jump.x + BW <= p.x + 1 && nx + BW > p.x) nx = p.x - BW;
@@ -851,7 +870,54 @@ function stepJump(dt){
   jump.y = ny;
   if (jump.squash > 0) jump.squash -= dt;
 }
-function doJump(){ if (!jump.running || locked) return; if (jump.onGround){ jump.vy = -960; jump.onGround = false; beep("jump"); } }
+const JUMP_V = -960;
+function jumpImpulse(){
+  // 小兔在木箱的位置（已走進木箱）時，跳得高一些，落下時便可以站在木箱頂
+  let v = JUMP_V;
+  for (const p of jump.plats){
+    if (p.kind !== "crate") continue;
+    if (jump.x + BW > p.x && jump.x - BW < p.x + p.w && jump.y > p.y + 2){
+      const need = jump.y - p.y + 40;
+      v = Math.min(v, -Math.sqrt(2 * 1900 * need));
+    }
+  }
+  return v;
+}
+function doJump(){ if (!jump.running || locked) return; if (jump.onGround){ jump.vy = jumpImpulse(); jump.onGround = false; beep("jump"); } }
+const SQ_COLOR = {up:"#4aa3e0", down:"#8a6fd1", left:"#ff8a5c", right:"#3fbf8a", between:"#e0a010"};
+const SQ_SHORT = {up:"上", down:"下", left:"左", right:"右", between:"之間"};
+function jumpSquares(q){
+  // labelled squares showing the places around the reference object
+  const out = [];
+  const g = (pos) => Object.assign({pos}, goalFor({layout:q.layout, pos}));
+  if (q.layout === "crate" || q.layout === "crateHigh"){
+    ["left","up","right"].forEach(k => out.push(g(k)));
+  } else if (q.layout === "two"){
+    ["left","between","right"].forEach(k => out.push(g(k)));
+  } else if (q.layout === "bridge"){
+    out.push(g("left"), g("up"), g("down"));
+  }
+  return out;
+}
+function jumpSquaresSVG(){
+  const q = jump.q; if (!q) return "";
+  let s = "";
+  for (const z of jumpSquares(q)){
+    const col = SQ_COLOR[z.pos];
+    let x, y, w = 92, h = 80;
+    if (z.surf < GROUND){
+      x = z.x + z.w / 2 - w / 2; y = z.surf - h - 4;
+    } else {
+      x = z.x + z.w / 2 - w / 2; y = GROUND - h - 4;
+    }
+    s += '<g class="posSquare" data-pos="' + z.pos + '">';
+    s += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="16" fill="#ffffff" fill-opacity=".5" stroke="' + col + '" stroke-width="5" stroke-dasharray="12 8"/>';
+    const fs = z.pos === "between" ? 34 : 46;
+    s += '<text x="' + (x + w / 2) + '" y="' + (y + h / 2) + '" text-anchor="middle" dominant-baseline="central" font-size="' + fs + '" font-weight="900" fill="' + col + '" opacity=".85" stroke="#ffffff" stroke-width="6" paint-order="stroke">' + SQ_SHORT[z.pos] + '</text>';
+    s += '</g>';
+  }
+  return s;
+}
 function drawJump(){
   const stage = $("jumpStage");
   let s = '<svg viewBox="0 0 ' + JW + ' ' + JH + '">';
@@ -873,6 +939,7 @@ function drawJump(){
       s += '<rect x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" fill="#c98a55" stroke="#7a4e28" stroke-width="4"/>';
     }
   }
+  s += jumpSquaresSVG();
   if (jump.showGoal && jump.goal){
     const g = jump.goal;
     s += '<rect x="' + g.x + '" y="' + (g.surf - 80) + '" width="' + g.w + '" height="80" rx="14" fill="#7fd6a4" fill-opacity=".35" stroke="#1f9d5a" stroke-width="5" stroke-dasharray="12 8"/>';
@@ -996,6 +1063,7 @@ function startGame(g){
   if (g === "drag") qs = DRAG_QS.map(q => Object.assign({}, q));
   if (g === "jump") qs = JUMP_QS.map(q => Object.assign({}, q));
   if (g === "tap") qs = TAP_QS.map(q => Object.assign({}, q));
+  cancelAdvance();
   qi = 0; stars = 0; results = [];
   $("gamePill").textContent = GAME_NAME[g];
   $("modePill").hidden = mode !== "teacher";
@@ -1003,6 +1071,7 @@ function startGame(g){
   renderQuestion(false);
 }
 function renderQuestion(retry){
+  cancelAdvance();
   const q = qs[qi];
   if (!retry){ attempts = 0; locked = false; }
   $("prog").textContent = "第 " + (qi + 1) + "／" + qs.length + " 題";
@@ -1017,10 +1086,7 @@ function renderQuestion(retry){
   if (game === "jump") renderJump(q, retry);
   if (game === "tap") renderTap(q);
 }
-$("btnNext").onclick = () => {
-  if (qi < qs.length - 1){ qi++; renderQuestion(false); }
-  else finish();
-};
+$("btnNext").onclick = () => goNext();
 function finish(){
   stopJump();
   $("barFill").style.width = "100%";
@@ -1059,7 +1125,7 @@ function questionSummary(q){
   return "哪一個物件在" + refWord + (q.pos === "between" ? "之間" : "的" + POS_WORD[q.pos]);
 }
 document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startGame(b.dataset.start));
-$("btnHome").onclick = () => { stopJump(); refreshBest(); show("home"); };
+$("btnHome").onclick = () => { cancelAdvance(); stopJump(); refreshBest(); show("home"); };
 $("btnAgain").onclick = () => startGame(game);
 $("btnMenu").onclick = () => { refreshBest(); show("home"); };
 
