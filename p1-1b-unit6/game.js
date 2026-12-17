@@ -1,13 +1,12 @@
 /* game.js — 線條跳跳樂（小一 1上B 單元六 線和長度）
-   四種玩法：jump 跳跳收集 / sort 拖拉分類 / find 找找線條 / len 對齊比長短
+   兩種玩法：jump 跳跳長短 / len 對齊比長短
    沒有龍虎榜，不收集班別或學號。
 */
 (function(){
 "use strict";
 const $ = function(id){ return document.getElementById(id); };
-const ART = window.ART;
 
-const MODE_NAME = {jump:"跳跳收集", sort:"拖拉分類", find:"找找線條", len:"對齊比長短"};
+const MODE_NAME = {jump:"跳跳長短", len:"對齊比長短"};
 const state = {role:"student", sound:true, mode:null, idx:0, total:0, score:0, firstTry:true, locked:false, stars:{}};
 
 /* ---------- sound ---------- */
@@ -53,9 +52,7 @@ function finishMode(){
   state.stars[state.mode] = Math.max(state.stars[state.mode]||0, stars);
   $("endTitle").textContent = MODE_NAME[state.mode] + " 完成了！";
   $("endStars").textContent = "⭐".repeat(stars) + "☆".repeat(3-stars);
-  $("endText").textContent = (state.mode==="sort"||state.mode==="find")
-    ? "一次就完成 " + state.score + " / " + state.total + " 題"
-    : "第一次就答對 " + state.score + " / " + state.total + " 題";
+  $("endText").textContent = "第一次就答對 " + state.score + " / " + state.total + " 題";
   const s = $("endSummary"); s.innerHTML = "";
   Object.keys(MODE_NAME).forEach(function(m){ const d=document.createElement("div"); d.textContent = MODE_NAME[m] + "：" + (state.stars[m]!=null ? "⭐".repeat(state.stars[m]) + "☆".repeat(3-state.stars[m]) : "未玩"); s.appendChild(d); });
   show("scrEnd"); sndOK();
@@ -65,291 +62,6 @@ function nextOrEnd(nextFn){
   if(state.idx >= state.total){ finishMode(); } else { state.locked=false; state.firstTry=true; nextFn(); }
 }
 function teacherRevealBtn(fn){ return state.role==="teacher" ? {text:"💡 顯示答案", id:"btnReveal", on:fn} : null; }
-
-/* =========================================================
-   MODE 2: 拖拉分類 (drag and drop, plus tap-to-place fallback)
-   ========================================================= */
-const sort = {rounds:[], cards:[], selected:null, mistakes:0};
-function buildSortRounds(){
-  const r = [];
-  // 第 1 題：單條線（直線和曲線）
-  r.push({kind:"lines", items: shuffle([
-    {id:"l1", cls:"line", svg: lineSVG("s1")}, {id:"l2", cls:"line", svg: lineSVG("s2")},
-    {id:"c1", cls:"curve", svg: lineSVG("c1")}, {id:"c2", cls:"curve", svg: lineSVG("c2")},
-    {id:"l3", cls:"line", svg: lineSVG("s3")}, {id:"c3", cls:"curve", svg: lineSVG("c3")}
-  ]), bins:["line","curve"], prompt:"把每條線拖進正確的籃子：<span class='hl' style='background:#eef5ff;color:#2f6fd6'>直線</span>或<span class='hl' style='background:#fff5ea;color:#d4741a'>曲線</span>"});
-  // 第 2–3 題：數字卡（課本影片中的寫法）
-  const ds = shuffle(["0","1","2","3","4","5","6","7","8","9"]);
-  [ds.slice(0,5), ds.slice(5,10)].forEach(function(group){
-    r.push({kind:"digits", items: group.map(function(d){ return {id:"d"+d, cls:ART.DIGIT_CLASS[d], svg:ART.digitSVG(d)}; }), bins:["line","curve","mix"],
-      prompt:"看看數字卡，把它們拖進正確的籃子"});
-  });
-  // 第 4–5 題：圖形
-  [["triangle","circle","icecream","square","wave","balloon"],["zigzag","snail","lollipop","triangle","circle","icecream"]].forEach(function(group, gi){
-    let g = shuffle(group);
-    r.push({kind:"shapes", items: g.map(function(k,i){ const s=ART.shapeCard(k); return {id:"s"+gi+"_"+i, cls:s.cls, svg:s.svg, name:s.name}; }), bins:["line","curve","mix"],
-      prompt:"看看圖形，把它們拖進正確的籃子"});
-  });
-  return r;
-}
-function lineSVG(k){
-  const P = {
-    s1:'<path d="M14 70 H106" />', s2:'<path d="M60 16 V124" />', s3:'<path d="M20 118 L100 22" />',
-    c1:'<path d="M14 92 Q60 8 106 92" />', c2:'<path d="M14 70 Q32 30 50 70 T86 70 T106 70" />', c3:'<path d="M28 110 C-4 60 50 10 86 40 C112 62 80 100 60 80" />'
-  };
-  const col = k[0]==="s" ? "#2f6fd6" : "#f28c28";
-  return '<svg viewBox="0 0 120 140"><rect x="4" y="4" width="112" height="132" rx="14" fill="#fffdf6" stroke="#b9c3da" stroke-width="3"/><g fill="none" stroke="'+col+'" stroke-width="10" stroke-linecap="round">'+P[k]+'</g></svg>';
-}
-function startSort(){ sort.rounds = buildSortRounds(); state.total = sort.rounds.length; renderSort(); }
-function renderSort(){
-  setProgress(); fb(""); state.locked=false; state.firstTry=true; sort.selected=null; sort.mistakes=0;
-  const R = sort.rounds[state.idx];
-  $("prompt").innerHTML = R.prompt;
-  const binName = {line: R.kind==="lines"?"直線":ART.CLASS_NAME.line, curve: R.kind==="lines"?"曲線":ART.CLASS_NAME.curve, mix: ART.CLASS_NAME.mix};
-  const binCls = {line:"b-line", curve:"b-curve", mix:"b-mix"};
-  $("stage").innerHTML = '<div class="sortArea"><div class="tray" id="tray"></div><div class="bins" id="bins" style="grid-template-columns:repeat('+R.bins.length+',1fr)">' +
-    R.bins.map(function(b){ return '<div class="bin '+binCls[b]+'" data-bin="'+b+'"><h3>'+binName[b]+'</h3><div class="drop"></div></div>'; }).join("") +
-    '</div></div><p style="text-align:center;color:#5d6a8c;font-size:19px;margin:6px 0 0">可以拖拉，也可以先點選卡片，再點選籃子。</p>';
-  const tray = $("tray");
-  R.items.forEach(function(it){
-    const c = document.createElement("div"); c.className="card"; c.dataset.id=it.id; c.dataset.cls=it.cls; c.innerHTML=it.svg; c.setAttribute("role","button"); c.setAttribute("aria-label","卡片");
-    tray.appendChild(c); enableDrag(c);
-  });
-  sort.remaining = R.items.length;
-  actions([teacherRevealBtn(revealSort)]);
-}
-function enableDrag(card){
-  let sx=0, sy=0, moved=false, ghost=null, pid=null;
-  card.addEventListener("pointerdown", function(e){
-    if(card.classList.contains("placed") || state.locked) return;
-    pid = e.pointerId; sx=e.clientX; sy=e.clientY; moved=false;
-    try{ card.setPointerCapture(pid); }catch(err){}
-    e.preventDefault();
-  });
-  card.addEventListener("pointermove", function(e){
-    if(pid===null || e.pointerId!==pid) return;
-    if(!moved && Math.hypot(e.clientX-sx, e.clientY-sy) > 8){
-      moved = true;
-      ghost = card.cloneNode(true); ghost.classList.add("ghost"); ghost.style.width=card.offsetWidth+"px"; ghost.style.height=card.offsetHeight+"px";
-      document.body.appendChild(ghost);
-    }
-    if(moved && ghost){
-      ghost.style.left=e.clientX+"px"; ghost.style.top=e.clientY+"px";
-      document.querySelectorAll(".bin").forEach(function(b){ b.classList.remove("hot"); });
-      const b = binAt(e.clientX, e.clientY); if(b) b.classList.add("hot");
-    }
-  });
-  function end(e){
-    if(pid===null || e.pointerId!==pid) return;
-    pid = null;
-    document.querySelectorAll(".bin").forEach(function(b){ b.classList.remove("hot"); });
-    if(ghost){ ghost.remove(); ghost=null; }
-    if(moved){ const b = binAt(e.clientX, e.clientY); if(b) placeCard(card, b); }
-    else { selectCard(card); }
-  }
-  card.addEventListener("pointerup", end);
-  card.addEventListener("pointercancel", function(e){ if(ghost){ ghost.remove(); ghost=null; } pid=null; });
-}
-function binAt(x,y){
-  const els = document.querySelectorAll(".bin");
-  for(const b of els){ const r=b.getBoundingClientRect(); if(x>=r.left && x<=r.right && y>=r.top && y<=r.bottom) return b; }
-  return null;
-}
-function selectCard(card){
-  if(card.classList.contains("placed")) return;
-  const was = card.classList.contains("sel");
-  document.querySelectorAll(".card").forEach(function(c){ c.classList.remove("sel"); });
-  sort.selected = was ? null : card;
-  if(sort.selected) card.classList.add("sel");
-}
-document.addEventListener("click", function(e){
-  if(state.mode!=="sort" || !$("scrPlay").classList.contains("on")) return;
-  const bin = e.target.closest && e.target.closest(".bin");
-  if(bin && sort.selected){ const c = sort.selected; sort.selected=null; c.classList.remove("sel"); placeCard(c, bin); }
-});
-function placeCard(card, bin){
-  if(card.classList.contains("placed") || state.locked) return;
-  const ok = card.dataset.cls === bin.dataset.bin;
-  if(ok){
-    card.classList.add("placed","right","inbin"); card.classList.remove("sel");
-    bin.querySelector(".drop").appendChild(card);
-    sort.remaining--; sndOK();
-    fb("放對了！", "ok");
-    if(sort.remaining===0){
-      state.locked = true;
-      if(sort.mistakes===0) state.score++;
-      setProgress();
-      fb(sort.mistakes===0 ? "全部放對了！真棒！" : "全部分好了！下一題再試一次不看提示。", "ok");
-      actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderSort); }}]);
-    }
-  }else{
-    sort.mistakes++; state.firstTry=false; sndBad();
-    card.classList.remove("wrong"); void card.offsetWidth; card.classList.add("wrong");
-    setTimeout(function(){ card.classList.remove("wrong"); }, 500);
-    const R = sort.rounds[state.idx];
-    const nm = R.kind==="lines" ? (card.dataset.cls==="line"?"直線":"曲線") : ART.CLASS_NAME[card.dataset.cls];
-    fb("再看看：這張卡" + nm + "。", "bad");
-  }
-}
-function revealSort(){
-  document.querySelectorAll("#tray .card").forEach(function(card){
-    const bin = document.querySelector('.bin[data-bin="'+card.dataset.cls+'"]');
-    if(bin){ card.classList.add("placed","inbin"); bin.querySelector(".drop").appendChild(card); sort.remaining--; }
-  });
-  state.locked = true; sort.mistakes = 99;
-  fb("答案已顯示。", "ok");
-  actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderSort); }}]);
-}
-
-/* =========================================================
-   MODE 3: 找找線條 (tap lines in a picture)
-   ========================================================= */
-const find = {rounds:[], found:0, need:0, wrongs:0};
-function seg(id, type, d, color){
-  return '<g class="hit" data-id="'+id+'" data-type="'+type+'"><path d="'+d+'" stroke="transparent" stroke-width="34" fill="none" stroke-linecap="round"/><path class="vis" d="'+d+'" stroke="'+(color||"#3b4a78")+'" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>';
-}
-function picSVG(name){
-  let inner = "";
-  if(name==="house"){
-    // 與課本影片相似的房子：全部由直線組成
-    inner += '<rect x="0" y="0" width="800" height="520" fill="#f4fbff"/>';
-    inner += seg("roofL","line","M150 210 L400 70","#2f5fb8") + seg("roofR","line","M400 70 L650 210","#2f5fb8") + seg("roofB","line","M150 210 H650","#2f5fb8");
-    inner += seg("wallL","line","M190 210 V470","#2f5fb8") + seg("wallR","line","M610 210 V470","#2f5fb8") + seg("wallB","line","M190 470 H610","#2f5fb8");
-    inner += seg("w1a","line","M240 250 H330","#2f5fb8") + seg("w1b","line","M330 250 V330","#2f5fb8") + seg("w1c","line","M330 330 H240","#2f5fb8") + seg("w1d","line","M240 330 V250","#2f5fb8");
-    inner += seg("w2a","line","M470 250 H560","#2f5fb8") + seg("w2b","line","M560 250 V330","#2f5fb8") + seg("w2c","line","M560 330 H470","#2f5fb8") + seg("w2d","line","M470 330 V250","#2f5fb8");
-    inner += seg("d1","line","M360 470 V360","#2f5fb8") + seg("d2","line","M360 360 H440","#2f5fb8") + seg("d3","line","M440 360 V470","#2f5fb8");
-    // 曲線裝飾：太陽、雲、小路、小鳥
-    inner += '<circle cx="80" cy="90" r="40" fill="#ffe27a"/>';
-    inner += seg("sun","curve","M80 50 A40 40 0 1 1 79.9 50","#f2a51a");
-    inner += seg("cloud","curve","M600 80 q10 -40 50 -30 q20 -30 50 -5 q35 -5 35 30 q0 20 -25 20 h-90 q-25 0 -20 -15","#8fb6e6");
-    inner += seg("path","curve","M690 488 q30 10 12 26","#b58b5a");
-    inner += seg("bird","curve","M250 110 q15 -18 30 0 q15 -18 30 0","#5d6a8c");
-  } else if(name==="boat"){
-    inner += '<rect x="0" y="0" width="800" height="520" fill="#eaf7ff"/>';
-    inner += seg("hullL","line","M200 330 L260 430","#2f5fb8") + seg("hullB","line","M260 430 H540","#2f5fb8") + seg("hullR","line","540 430 L600 330".replace(/^/,"M"),"#2f5fb8") + seg("hullT","line","M200 330 H600","#2f5fb8");
-    inner += seg("mast","line","M400 330 V90","#7a5230");
-    inner += seg("sailL","line","M414 110 L530 310","#e2556b") + seg("sailB","line","M530 310 H414","#e2556b") + seg("sailH","line","M414 110 V310","#e2556b");
-    inner += seg("flag1","line","M400 90 L330 110","#f2a51a") + seg("flag2","line","M330 110 L400 130","#f2a51a");
-    inner += seg("wave1","curve","M40 470 q40 -30 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0","#3f8fd6");
-    inner += seg("wave2","curve","M60 505 q40 -25 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0","#3f8fd6");
-    inner += seg("sun","curve","M700 60 A36 36 0 1 1 699.9 60","#f2a51a");
-    inner += '<circle cx="700" cy="60" r="34" fill="#ffe27a" pointer-events="none"/>';
-    inner += seg("cloud","curve","M90 90 q10 -36 46 -26 q20 -28 48 -4 q32 -4 32 28 q0 18 -24 18 h-84 q-22 0 -18 -16","#8fb6e6");
-    inner += seg("bird","curve","M520 70 q15 -18 30 0 q15 -18 30 0","#5d6a8c");
-  } else if(name==="snail"){
-    inner += '<rect x="0" y="0" width="800" height="520" fill="#f3fbe9"/>';
-    inner += seg("shell","curve","M420 300 m0 0 a20 20 0 1 1 -20 20 a45 45 0 1 1 45 -45 a72 72 0 1 1 -72 72 a98 98 0 1 1 98 -98","#c98a36");
-    inner += seg("body","curve","M200 430 q40 -10 80 -70 q20 -40 20 -80","#7fb069");
-    inner += seg("bodyB","curve","M200 430 q200 30 420 0","#7fb069");
-    inner += seg("ant1","curve","M300 280 q-10 -50 -40 -70","#7fb069") + seg("ant2","curve","M320 282 q10 -55 40 -72","#7fb069");
-    inner += '<circle cx="258" cy="206" r="9" fill="#3b4a78" pointer-events="none"/><circle cx="362" cy="206" r="9" fill="#3b4a78" pointer-events="none"/>';
-    inner += seg("rainbow1","curve","M520 200 A170 170 0 0 1 780 200","#e2556b");
-    inner += seg("rainbow2","curve","M550 200 A140 140 0 0 1 750 200","#f2a51a");
-    // 直線：草地、圍欄、梯子
-    inner += seg("ground","line","M30 440 H770","#5a8f3a");
-    inner += seg("post1","line","M70 440 V350","#a0703c") + seg("post2","line","M140 440 V350","#a0703c") + seg("rail","line","M50 380 H160","#a0703c");
-    inner += seg("lad1","line","M680 440 V300","#a0703c") + seg("lad2","line","M730 440 V300","#a0703c") + seg("rung1","line","M680 340 H730","#a0703c") + seg("rung2","line","M680 390 H730","#a0703c");
-  }
-  return '<svg viewBox="0 0 800 520" role="img" aria-label="'+name+'">'+inner+'</svg>';
-}
-function buildFindRounds(){
-  return [
-    {pic:"house", target:"line",  prompt:'圖中的房子和周圍有很多線。點選所有<span class="hl" style="background:#eef5ff;color:#2f6fd6">直線</span>。'},
-    {pic:"house", target:"curve", prompt:'再看一次這幅圖。點選所有<span class="hl" style="background:#fff5ea;color:#d4741a">曲線</span>。'},
-    {pic:"boat",  target:"curve", prompt:'點選圖中所有<span class="hl" style="background:#fff5ea;color:#d4741a">曲線</span>。'},
-    {pic:"snail", target:"line",  prompt:'點選圖中所有<span class="hl" style="background:#eef5ff;color:#2f6fd6">直線</span>。'},
-    {pic:"boat",  target:"line",  prompt:'點選圖中所有<span class="hl" style="background:#eef5ff;color:#2f6fd6">直線</span>。'}
-  ];
-}
-function startFind(){ find.rounds = buildFindRounds(); state.total = find.rounds.length; renderFind(); }
-function distSeg(q, a, b){
-  const vx=b.x-a.x, vy=b.y-a.y, wx=q.x-a.x, wy=q.y-a.y;
-  const L2 = vx*vx+vy*vy;
-  let t = L2 ? (wx*vx+wy*vy)/L2 : 0; t = Math.max(0, Math.min(1, t));
-  return Math.hypot(q.x-(a.x+t*vx), q.y-(a.y+t*vy));
-}
-function nearestHit(svg, e, hits){
-  // 把點選位置轉成 SVG 座標，揀最近的一條線（小朋友點得不準也沒關係）
-  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-  const m = svg.getScreenCTM(); if(!m) return null;
-  const q = pt.matrixTransform(m.inverse());
-  const scale = Math.hypot(m.a, m.b) || 1;
-  let best=null, bestD=Infinity, bestFound=null, bestFD=Infinity;
-  Array.prototype.forEach.call(hits, function(h){
-    const path = h.querySelector(".vis");
-    const len = path.getTotalLength();
-    const n = Math.max(8, Math.ceil(len/6));
-    let d = Infinity, prev = null;
-    for(let k=0;k<=n;k++){
-      const pp = path.getPointAtLength(len*k/n);
-      const dd = prev ? distSeg(q, prev, pp) : Math.hypot(pp.x-q.x, pp.y-q.y);
-      if(dd<d) d=dd;
-      prev = pp;
-    }
-    if(h.classList.contains("found")){ if(d<bestFD){ bestFD=d; bestFound=h; } }
-    else if(d<bestD){ bestD=d; best=h; }
-  });
-  const tol = Math.max(22, 26/scale);
-  // 如果點選位置明顯在一條已找到的線上，就不要改選旁邊未找到的線
-  if(bestFound && bestFD<=tol && bestFD + 3 < bestD) return null;
-  if(best && bestD<=tol) return best;
-  return null;
-}
-function renderFind(){
-  setProgress(); fb(""); state.locked=false; find.wrongs=0;
-  const R = find.rounds[state.idx];
-  $("prompt").innerHTML = R.prompt;
-  const tname = R.target==="line" ? "直線" : "曲線";
-  $("stage").innerHTML = '<div class="findWrap"><div class="findPic" id="findPic">'+picSVG(R.pic)+'</div>' +
-    '<div class="side"><div class="counter" id="findCount">找到 0 條</div><div class="legend"><span><i style="background:#2fa36b"></i>已找到的'+tname+'</span></div>' +
-    '<button class="btn good" id="btnFindDone" style="font-size:26px">找完了 ✓</button></div></div>';
-  const hits = document.querySelectorAll("#findPic .hit");
-  find.need = Array.prototype.filter.call(hits, function(h){ return h.dataset.type===R.target; }).length;
-  find.found = 0;
-  const svgEl = document.querySelector("#findPic svg");
-  svgEl.addEventListener("click", function(e){
-    const h = nearestHit(svgEl, e, hits);
-    if(h) h.dispatchEvent(new Event("pick"));
-  });
-  hits.forEach(function(h){
-    h.addEventListener("pick", function(){
-      if(state.locked || h.classList.contains("found")) return;
-      if(h.dataset.type===R.target){
-        h.classList.add("found"); find.found++; sndOK();
-        $("findCount").textContent = "找到 " + find.found + " 條";
-        fb(find.found===find.need ? "全部找到了！按「找完了」。" : "找到一條" + tname + "！", "ok");
-      }else{
-        find.wrongs++; sndBad();
-        h.classList.add("miss"); setTimeout(function(){ h.classList.remove("miss"); }, 600);
-        fb("這是" + (h.dataset.type==="line"?"直線":"曲線") + "，不是" + tname + "。", "bad");
-      }
-    });
-  });
-  $("btnFindDone").onclick = checkFind;
-  actions([teacherRevealBtn(revealFind)]);
-}
-function checkFind(){
-  if(state.locked) return;
-  const R = find.rounds[state.idx];
-  const tname = R.target==="line" ? "直線" : "曲線";
-  if(find.found===find.need){
-    state.locked = true;
-    if(find.wrongs===0) state.score++;
-    setProgress(); sndOK();
-    fb("正確！圖中共有 " + find.need + " 條" + tname + "。", "ok");
-    actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderFind); }}]);
-  }else{
-    find.wrongs++; sndBad();
-    fb("還有 " + (find.need-find.found) + " 條" + tname + "未找到，再找找看。", "bad");
-  }
-}
-function revealFind(){
-  const R = find.rounds[state.idx];
-  document.querySelectorAll("#findPic .hit").forEach(function(h){ if(h.dataset.type===R.target) h.classList.add("found"); });
-  find.found = find.need; find.wrongs = 99;
-  $("findCount").textContent = "找到 " + find.found + " 條";
-  fb("答案已顯示：共 " + find.need + " 條。", "ok");
-}
 
 /* =========================================================
    MODE 4: 對齊比長短
@@ -385,6 +97,22 @@ function objSVG(o){
   return '<svg viewBox="0 0 '+o.len+' 80" preserveAspectRatio="none"><rect x="2" y="22" width="'+(o.len-4)+'" height="36" rx="10" fill="'+o.color+'" stroke="'+o.edge+'" stroke-width="4"/><path d="M40 22 V40 M80 22 V34 M120 22 V40" stroke="'+o.edge+'" stroke-width="3"/></svg>';
 }
 const LEN_BASE = 60; // 對齊線位置
+// 各物件的筆畫／圓頭會畫出 SVG 方框左面：這裡是伸出方框左面的距離（SVG 單位）
+const LEFT_OVERHANG = {pencil:2, crayon:2, ribbon:9, stick:0};
+function objScale(el){
+  const svg = el.querySelector("svg");
+  return svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+}
+// 物件可以放的最左位置：可見左端剛好在對齊線上
+function minLeftFor(el){
+  const kind = len.rounds[state.idx].objs[+el.dataset.i].kind;
+  return LEN_BASE + (LEFT_OVERHANG[kind]||0) * objScale(el);
+}
+// 物件可見左端的位置（以 style.left 單位計）
+function visibleLeftOf(el){
+  const kind = len.rounds[state.idx].objs[+el.dataset.i].kind;
+  return parseFloat(el.style.left) - (LEFT_OVERHANG[kind]||0) * objScale(el);
+}
 function startLen(){ len.rounds = buildLenRounds(); state.total = len.rounds.length; renderLen(); }
 function renderLen(){
   setProgress(); fb(""); state.locked=false; state.firstTry=true; len.answered=false;
@@ -401,6 +129,7 @@ function renderLen(){
     '<p id="lenNote" style="text-align:center;font-size:22px;color:#5d6a8c;margin:6px 0 0">'+R.note+'</p>' +
     '<div class="choices" id="lenChoices"></div>';
   fitLen();
+  document.querySelectorAll(".lenObj").forEach(function(el){ const m = minLeftFor(el); if(parseFloat(el.style.left) < m) el.style.left = m + "px"; });
   const ch = $("lenChoices");
   const opts = R.ask.type==="same" ? [{k:"longer",t:"甲較長"},{k:"shorter",t:"甲較短"},{k:"same",t:"一樣長"}]
     : R.objs.map(function(o,i){ return {k:i, t:names[i]}; });
@@ -431,19 +160,19 @@ function enableLenDrag(el){
   el.addEventListener("pointermove", function(e){
     if(pid===null || e.pointerId!==pid) return;
     let L = left0 + (e.clientX-sx)/lenScale;
-    L = Math.max(LEN_BASE-4, Math.min(L, 900));
+    L = Math.max(minLeftFor(el), Math.min(L, 900)); // 可見左端最左停在對齊線，不能超過
     el.style.left = L + "px";
-    $("startLine").classList.add("show"); $("startLine").style.left = (LEN_BASE*lenScale + 10 - 0) + "px";
+    $("startLine").classList.add("show"); $("startLine").style.left = (LEN_BASE + 10) + "px"; // 物件左端不隨縮放移動，對齊線也不乘 lenScale
   });
   const up = function(e){ if(pid===null) return; pid=null; checkAligned(); };
   el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
 }
 function checkAligned(){
   const els = Array.prototype.slice.call(document.querySelectorAll(".lenObj"));
-  const lefts = els.map(function(el){ return parseFloat(el.style.left); });
+  const lefts = els.map(visibleLeftOf);
   if(lefts.every(function(l){ return Math.abs(l-lefts[0]) <= 10; })){
     len.aligned = true; sndOK();
-    els.forEach(function(el){ el.style.left = lefts[0] + "px"; });
+    els.forEach(function(el){ el.style.left = (lefts[0] + (minLeftFor(el) - LEN_BASE)) + "px"; });
     $("lenNote").textContent = "左端已經對齊！現在可以比較了。";
     fb("對齊了！", "ok");
     actions([teacherRevealBtn(revealLen)]);
@@ -451,7 +180,7 @@ function checkAligned(){
 }
 function alignLen(){
   const els = document.querySelectorAll(".lenObj");
-  els.forEach(function(el){ el.style.transition="left .5s"; el.style.left = LEN_BASE + "px"; });
+  els.forEach(function(el){ el.style.transition="left .5s"; el.style.left = minLeftFor(el) + "px"; });
   setTimeout(function(){ els.forEach(function(el){ el.style.transition=""; }); }, 600);
   len.aligned = true; sndOK();
   $("lenNote").textContent = "左端已經對齊！現在可以比較了。";
@@ -490,23 +219,11 @@ function revealLen(){
 }
 
 /* =========================================================
-   MODE 1: 跳跳收集 (Mario-like)
+   MODE 1: 跳跳長短 (Mario-like)
    ========================================================= */
 const jump = {rounds:[], items:[], plats:[], p:null, keys:{l:false,r:false}, running:false, raf:0, collected:0, need:0, wrongs:0, W:960, H:540, last:0, particles:[], msg:"", msgT:0};
 function buildJumpRounds(){
-  const D = ART.DIGIT_CLASS;
-  const dg = function(d){ return {kind:"digit", d:d, ok:null, label:d}; };
   return [
-    {type:"collect", target:"line", prompt:'控制青蛙跳起來，收集所有<span class="target">直線</span>。',
-     items:[{kind:"line",t:"line"},{kind:"line",t:"curve"},{kind:"line",t:"line"},{kind:"line",t:"curve"},{kind:"line",t:"line"},{kind:"line",t:"curve"},{kind:"line",t:"line"}]},
-    {type:"collect", target:"curve", prompt:'收集所有<span class="target">曲線</span>。',
-     items:[{kind:"line",t:"curve"},{kind:"line",t:"line"},{kind:"line",t:"curve"},{kind:"line",t:"line"},{kind:"line",t:"curve"},{kind:"line",t:"curve"},{kind:"line",t:"line"}]},
-    {type:"collect", target:"line", prompt:'收集<span class="target">只由直線組成</span>的數字卡。',
-     items:["1","2","4","6","7","5","3"].map(function(d){ const x=dg(d); x.ok = D[d]==="line"; return x; })},
-    {type:"collect", target:"curve", prompt:'收集<span class="target">只由曲線組成</span>的數字卡。',
-     items:["3","1","8","2","6","9","0"].map(function(d){ const x=dg(d); x.ok = D[d]==="curve"; return x; })},
-    {type:"collect", target:"mix", prompt:'收集<span class="target">由直線和曲線組成</span>的數字卡。',
-     items:["2","4","5","8","9","7","6"].map(function(d){ const x=dg(d); x.ok = D[d]==="mix"; return x; })},
     {type:"len", prompt:'跳上平台，站到<span class="target">最長</span>的鉛筆上，然後按「我選好了！」。', lens:[150,250,190], word:"最長"},
     {type:"len", prompt:'跳上平台，站到<span class="target">最短</span>的彩帶上，然後按「我選好了！」。', lens:[240,140,200], word:"最短"}
   ];
@@ -516,15 +233,15 @@ function renderJump(){
   setProgress(); fb(""); state.locked=false; state.firstTry=true;
   const R = jump.rounds[state.idx];
   $("prompt").innerHTML = R.prompt;
-  $("stage").innerHTML = '<div class="jumpWrap"><canvas id="cv" width="960" height="540" aria-label="跳跳收集遊戲畫面"></canvas>' +
+  $("stage").innerHTML = '<div class="jumpWrap"><canvas id="cv" width="960" height="540" aria-label="跳跳長短遊戲畫面"></canvas>' +
     '<div class="touchPad"><div class="grp"><button class="pad" id="padL" aria-label="向左">◀</button><button class="pad" id="padR" aria-label="向右">▶</button></div>' +
-    '<div class="grp">' + (R.type==="len" ? '<button class="btn good" id="btnPick" style="font-size:26px">我選好了！</button>' : '<span class="pill" id="jumpCount" style="align-self:center;font-size:24px;font-weight:800;background:#fff;border:3px solid #d9e8fb;border-radius:999px;padding:6px 16px"></span>') +
+    '<div class="grp">' + '<button class="btn good" id="btnPick" style="font-size:26px">我選好了！</button>' +
     '<button class="pad jumpBtn" id="padJ">跳 ▲</button></div></div>' +
     '<p style="text-align:center;color:#5d6a8c;font-size:19px;margin:6px 0 0">鍵盤：← → 移動，空白鍵或 ↑ 跳。</p></div>';
   setupJumpRound(R);
   bindPad("padL","l"); bindPad("padR","r");
   $("padJ").addEventListener("pointerdown", function(e){ e.preventDefault(); doJump(); });
-  if(R.type==="len") $("btnPick").onclick = pickLen;
+  $("btnPick").onclick = pickLen;
   actions([teacherRevealBtn(revealJump), {text:"重新開始這一題", id:"btnRetry", on:function(){ renderJump(); }}]);
   jump.running = true; jump.last = performance.now();
   cancelAnimationFrame(jump.raf); jump.raf = requestAnimationFrame(loopJump);
@@ -541,41 +258,22 @@ function setupJumpRound(R){
   jump.p = {x:40, y:H-80-56, w:52, h:56, vx:0, vy:0, onGround:true, face:1, squash:0};
   jump.plats = [{x:0,y:H-80,w:W,h:80,ground:true}];
   jump.items = []; jump.particles=[]; jump.collected=0; jump.wrongs=0; jump.msg=""; jump.msgT=0; jump.stand=null;
-  if(R.type==="collect"){
-    // 三個平台，高低不同
-    const plats = [{x:30,y:360,w:280},{x:340,y:310,w:280},{x:650,y:360,w:280}];
-    plats.forEach(function(p){ jump.plats.push({x:p.x,y:p.y,w:p.w,h:18}); });
-    const spots = [[48,0],[212,0],[352,1],[516,1],[668,2],[832,2],[440,-1]];
-    R.items.forEach(function(it,i){
-      const s = spots[i];
-      let x, y;
-      if(s[1]===-1){ x = s[0]; y = 128; }
-      else { x = s[0]; y = plats[s[1]].y - 96 - (it.kind==="digit" ? 76 : 56); }
-      const item = Object.assign({}, it, {x:x, y:y, w: it.kind==="digit"?56:72, h: it.kind==="digit"?76:56, got:false, shake:0});
-      if(item.ok===null || item.ok===undefined) item.ok = (it.t===R.target);
-      jump.items.push(item);
-    });
-    jump.need = jump.items.filter(function(i){ return i.ok; }).length;
-    updateJumpCount();
-  }else{
-    const xs = [150, 420, 690];
-    const order = shuffle([0,1,2]);
-    R.lens.forEach(function(L,i){});
-    jump.pedestals = order.map(function(oi,i){ return {x:xs[i], len:R.lens[oi], idx:oi}; });
-    jump.pedestals.forEach(function(pd){ jump.plats.push({x:pd.x, y:380, w:220, h:18, ped:pd}); });
-    const Ls = R.lens;
-    const best = R.word==="最長" ? Math.max.apply(null,Ls) : Math.min.apply(null,Ls);
+  const xs = [150, 420, 690];
+  const order = shuffle([0,1,2]);
+  R.lens.forEach(function(L,i){});
+  jump.pedestals = order.map(function(oi,i){ return {x:xs[i], len:R.lens[oi], idx:oi}; });
+  jump.pedestals.forEach(function(pd){ jump.plats.push({x:pd.x, y:380, w:220, h:18, ped:pd}); });
+  const Ls = R.lens;
+  const best = R.word==="最長" ? Math.max.apply(null,Ls) : Math.min.apply(null,Ls);
     jump.bestLen = best;
-  }
 }
-function updateJumpCount(){ const el=$("jumpCount"); if(el) el.textContent = "收集了 " + jump.collected + " / " + jump.need; }
 function doJump(){ const p=jump.p; if(!jump.running || state.locked) return; if(p && p.onGround){ p.vy = -17.5; p.onGround=false; sndJump(); } }
 document.addEventListener("keydown", function(e){
   if(state.mode!=="jump" || !jump.running || !$("scrPlay").classList.contains("on")) return;
   if(e.key==="ArrowLeft"||e.key==="a"){ jump.keys.l=true; e.preventDefault(); }
   if(e.key==="ArrowRight"||e.key==="d"){ jump.keys.r=true; e.preventDefault(); }
   if(e.key===" "||e.key==="ArrowUp"||e.key==="w"){ doJump(); e.preventDefault(); }
-  if(e.key==="Enter" && jump.rounds[state.idx] && jump.rounds[state.idx].type==="len"){ pickLen(); }
+  if(e.key==="Enter" && jump.rounds[state.idx]){ pickLen(); }
 });
 document.addEventListener("keyup", function(e){
   if(e.key==="ArrowLeft"||e.key==="a") jump.keys.l=false;
@@ -612,33 +310,6 @@ function stepJump(dt){
   });
   if(!jump.plats.some(function(pl){ return pl.ped && p.onGround && p.x + p.w > pl.x && p.x < pl.x + pl.w && Math.abs(p.y+p.h-pl.y)<2; })) jump.stand = null;
   if(p.squash>0) p.squash -= 0.08*dt;
-  // items
-  const R = jump.rounds[state.idx];
-  if(R.type==="collect" && !state.locked){
-    jump.items.forEach(function(it){
-      if(it.shake>0) it.shake -= dt;
-      if(it.got) return;
-      if(p.x < it.x + it.w && p.x + p.w > it.x && p.y < it.y + it.h && p.y + p.h > it.y){
-        if(it.ok){
-          it.got = true; jump.collected++; sndOK(); updateJumpCount();
-          for(let k=0;k<10;k++) jump.particles.push({x:it.x+it.w/2, y:it.y+it.h/2, vx:(Math.random()-.5)*8, vy:-Math.random()*7, life:30});
-          fb("收集到了！", "ok");
-          if(jump.collected===jump.need){
-            state.locked = true;
-            if(jump.wrongs===0) state.score++;
-            setProgress();
-            fb(jump.wrongs===0 ? "全部收集好了！真棒！" : "全部收集好了！", "ok");
-            actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderJump); }}]);
-          }
-        }else if(it.shake<=0){
-          it.shake = 30; jump.wrongs++; sndBad();
-          const what = it.kind==="digit" ? "數字 " + it.d + ART.CLASS_NAME[ART.DIGIT_CLASS[it.d]] : (it.t==="line"?"這是直線":"這是曲線");
-          fb("再看看：" + what + "，不是要收集的。", "bad");
-          p.vy = -8; // 輕輕彈開
-        }
-      }
-    });
-  }
   jump.particles.forEach(function(q){ q.x+=q.vx*dt; q.y+=q.vy*dt; q.vy+=0.3*dt; q.life-=dt; });
   jump.particles = jump.particles.filter(function(q){ return q.life>0; });
 }
@@ -660,7 +331,7 @@ function drawJump(){
     if(pl.ground){ c.fillStyle="#8fce6e"; c.fillRect(pl.x,pl.y,pl.w,pl.h); c.fillStyle="#6fb353"; c.fillRect(pl.x,pl.y,pl.w,10); }
     else { c.fillStyle="#f2b35a"; roundRect(c,pl.x,pl.y,pl.w,pl.h,8); c.fill(); c.strokeStyle="#c98a36"; c.lineWidth=3; c.stroke(); }
   });
-  if(R.type==="len"){
+  {
     jump.pedestals.forEach(function(pd){
       const x0 = pd.x + 110 - pd.len/2, y = 380 - 34;
       drawLenObj(c, x0, y, pd.len, pd.idx, R.word);
@@ -670,37 +341,12 @@ function drawJump(){
     // labels 甲乙丙 by position
     const names=["甲","乙","丙"];
     jump.plats.filter(function(pl){return pl.ped;}).forEach(function(pl,i){ c.fillStyle="#2b4c8c"; c.font="bold 30px sans-serif"; c.textAlign="center"; c.fillText(names[i], pl.x+pl.w/2, 420); });
-  } else {
-    jump.items.forEach(function(it){
-      if(it.got) return;
-      const bob = Math.sin(performance.now()/300 + it.x)*4;
-      const sx = it.shake>0 ? Math.sin(it.shake)*5 : 0;
-      c.save(); c.translate(it.x+sx, it.y+bob);
-      if(it.kind==="digit"){
-        drawDigit(c, it.d, it.w, it.h);
-      }else{
-        c.fillStyle="#fffdf6"; roundRect(c,0,0,it.w,it.h,12); c.fill(); c.strokeStyle="#b9c3da"; c.lineWidth=3; c.stroke();
-        c.lineWidth=8; c.lineCap="round"; c.strokeStyle = it.t==="line" ? "#2f6fd6" : "#f28c28";
-        c.beginPath();
-        if(it.t==="line"){ if((it.x|0)%2===0){ c.moveTo(12,it.h/2); c.lineTo(it.w-12,it.h/2);} else { c.moveTo(it.w/2,10); c.lineTo(it.w/2,it.h-10);} }
-        else { c.moveTo(10,it.h*0.7); c.quadraticCurveTo(it.w/2,-6,it.w-10,it.h*0.7); }
-        c.stroke();
-      }
-      c.restore();
-    });
   }
   // particles
   c.fillStyle="#ffd23d"; jump.particles.forEach(function(q){ c.beginPath(); c.arc(q.x,q.y,5,0,Math.PI*2); c.fill(); });
   drawFrog(c, jump.p);
 }
 function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
-const digitImgs = {};
-function drawDigit(c,d,w,h){
-  if(!digitImgs[d]){ const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(ART.digitSVG(d)); digitImgs[d]=img; }
-  const img = digitImgs[d];
-  if(img.complete && img.naturalWidth) c.drawImage(img,0,0,w,h);
-  else { c.fillStyle="#fff"; c.fillRect(0,0,w,h); c.fillStyle="#2f3a5c"; c.font="bold 40px sans-serif"; c.fillText(d, 14, 50); }
-}
 function drawLenObj(c,x,y,L,idx,word){
   const cols=[["#f6c453","#c99a2e"],["#7fb7f0","#3f7fc4"],["#f29bb5","#c96585"]];
   const col = cols[idx%3];
@@ -745,20 +391,16 @@ function pickLen(){
 }
 function revealJump(){
   const R = jump.rounds[state.idx];
-  if(R.type==="collect"){
-    jump.items.forEach(function(it){ if(it.ok) it.got = true; });
-    jump.collected = jump.need; updateJumpCount();
-  }
   state.locked = true; jump.wrongs = 99; state.firstTry = false;
-  if(R.type==="len"){
+  {
     const pls = jump.plats.filter(function(pl){return pl.ped;});
     const i = pls.findIndex(function(pl){ return pl.ped.len===jump.bestLen; });
     fb("答案：第 " + (i+1) + " 個平台（" + ["甲","乙","丙"][i] + "）是" + R.word + "的。", "ok");
-  } else fb("答案已收集好。", "ok");
+  }
   actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderJump); }}]);
 }
 
-const MODES = {jump:{start:startJump}, sort:{start:startSort}, find:{start:startFind}, len:{start:startLen}};
+const MODES = {jump:{start:startJump}, len:{start:startLen}};
 
 /* ---------- wiring ---------- */
 document.querySelectorAll(".modeCard").forEach(function(b){ b.addEventListener("click", function(){ startMode(b.dataset.mode); }); });
@@ -769,8 +411,7 @@ $("btnAgain").addEventListener("click", function(){ startMode(state.mode); });
 $("btnSound").addEventListener("click", function(){ state.sound=!state.sound; $("btnSound").textContent = state.sound ? "🔊 聲效" : "🔇 聲效"; });
 
 window.__game = {
-  state: state, start: startMode, jump: jump, sort: sort, find: find, len: len,
-  sortRounds: function(){ return sort.rounds; }, findCheck: checkFind, pickLen: pickLen,
-  alignLen: alignLen, digitClass: ART.DIGIT_CLASS
+  state: state, start: startMode, jump: jump, len: len,
+  pickLen: pickLen, alignLen: alignLen
 };
 })();
