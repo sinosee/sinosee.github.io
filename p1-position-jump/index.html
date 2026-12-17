@@ -885,7 +885,6 @@ function jumpImpulse(){
 }
 function doJump(){ if (!jump.running || locked) return; if (jump.onGround){ jump.vy = jumpImpulse(); jump.onGround = false; beep("jump"); } }
 const SQ_COLOR = {up:"#4aa3e0", down:"#8a6fd1", left:"#ff8a5c", right:"#3fbf8a", between:"#e0a010"};
-const SQ_SHORT = {up:"上", down:"下", left:"左", right:"右", between:"之間"};
 function jumpSquares(q){
   // labelled squares showing the places around the reference object
   const out = [];
@@ -912,8 +911,6 @@ function jumpSquaresSVG(){
     }
     s += '<g class="posSquare" data-pos="' + z.pos + '">';
     s += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="16" fill="#ffffff" fill-opacity=".5" stroke="' + col + '" stroke-width="5" stroke-dasharray="12 8"/>';
-    const fs = z.pos === "between" ? 34 : 46;
-    s += '<text x="' + (x + w / 2) + '" y="' + (y + h / 2) + '" text-anchor="middle" dominant-baseline="central" font-size="' + fs + '" font-weight="900" fill="' + col + '" opacity=".85" stroke="#ffffff" stroke-width="6" paint-order="stroke">' + SQ_SHORT[z.pos] + '</text>';
     s += '</g>';
   }
   return s;
