@@ -1,12 +1,12 @@
 /* game.js — 線條跳跳樂（小一 1上B 單元六 線和長度）
-   兩種玩法：jump 跳跳長短 / len 對齊比長短
+   兩種玩法：tool 使用適當的量度工具 / len 對齊比長短
    沒有龍虎榜，不收集班別或學號。
 */
 (function(){
 "use strict";
 const $ = function(id){ return document.getElementById(id); };
 
-const MODE_NAME = {jump:"跳跳長短", len:"對齊比長短"};
+const MODE_NAME = {tool:"使用適當的量度工具", len:"對齊比長短"};
 const state = {role:"student", sound:true, mode:null, idx:0, total:0, score:0, firstTry:true, locked:false, stars:{}};
 
 /* ---------- sound ---------- */
@@ -24,7 +24,7 @@ function tone(freq, dur, type, delay){
 }
 const sndOK = function(){ tone(660,.12); tone(880,.16,"sine",.1); };
 const sndBad = function(){ tone(220,.2,"triangle"); };
-const sndJump = function(){ tone(520,.08,"square"); };
+
 
 /* ---------- screens ---------- */
 function show(id){ ["scrHome","scrPlay","scrEnd"].forEach(function(s){ $(s).classList.toggle("on", s===id); }); window.scrollTo(0,0); }
@@ -43,10 +43,10 @@ function startMode(mode){
   show("scrPlay");
   MODES[mode].start();
 }
-function goHome(){ stopJump(); show("scrHome"); }
+function goHome(){ show("scrHome"); }
 
 function finishMode(){
-  stopJump();
+
   const ratio = state.score / state.total;
   const stars = ratio>=0.9?3 : ratio>=0.65?2 : ratio>=0.35?1 : 0;
   state.stars[state.mode] = Math.max(state.stars[state.mode]||0, stars);
@@ -219,188 +219,200 @@ function revealLen(){
 }
 
 /* =========================================================
-   MODE 1: 跳跳長短 (Mario-like)
+   MODE: 使用適當的量度工具（自訂單位）
    ========================================================= */
-const jump = {rounds:[], items:[], plats:[], p:null, keys:{l:false,r:false}, running:false, raf:0, collected:0, need:0, wrongs:0, W:960, H:540, last:0, particles:[], msg:"", msgT:0};
-function buildJumpRounds(){
+const TOOLS = {
+  clip:   {name:"萬字夾", size:"small"},
+  eraser: {name:"擦膠",   size:"small"},
+  palm:   {name:"手掌",   size:"big"},
+  arm:    {name:"手臂",   size:"big"},
+  step:   {name:"腳步",   size:"big"}
+};
+/* 圖畫：物件（畫在 x=0..w，底部 y=base） */
+function face(cx, cy, s){
+  s = s||1;
+  return '<circle cx="'+(cx-7*s)+'" cy="'+cy+'" r="'+(3.2*s)+'" fill="#2f3a5c"/><circle cx="'+(cx+7*s)+'" cy="'+cy+'" r="'+(3.2*s)+'" fill="#2f3a5c"/>' +
+    '<circle cx="'+(cx-6*s)+'" cy="'+(cy-1.2*s)+'" r="'+(1.1*s)+'" fill="#fff"/><circle cx="'+(cx+8*s)+'" cy="'+(cy-1.2*s)+'" r="'+(1.1*s)+'" fill="#fff"/>' +
+    '<path d="M'+(cx-4*s)+' '+(cy+5*s)+' Q'+cx+' '+(cy+9*s)+' '+(cx+4*s)+' '+(cy+5*s)+'" fill="none" stroke="#2f3a5c" stroke-width="'+(2.2*s)+'" stroke-linecap="round"/>' +
+    '<circle cx="'+(cx-13*s)+'" cy="'+(cy+4*s)+'" r="'+(2.8*s)+'" fill="#ff9fb2"/><circle cx="'+(cx+13*s)+'" cy="'+(cy+4*s)+'" r="'+(2.8*s)+'" fill="#ff9fb2"/>';
+}
+const OBJ_ART = {
+  pencil: function(w,b){ const t=b-78, m=b-39;
+    return '<rect x="0" y="'+t+'" width="52" height="78" rx="14" fill="#f7a8b8" stroke="#c96585" stroke-width="5"/>' +
+      '<rect x="44" y="'+t+'" width="18" height="78" fill="#c9d3e8" stroke="#8d9ab8" stroke-width="4"/>' +
+      '<rect x="62" y="'+t+'" width="'+(w-62-70)+'" height="78" fill="#f6c453" stroke="#c99a2e" stroke-width="5"/>' +
+      '<path d="M62 '+(t+18)+' H'+(w-70)+'" stroke="#ffe49a" stroke-width="8" stroke-linecap="round"/>' +
+      '<path d="M'+(w-70)+' '+t+' L'+w+' '+m+' L'+(w-70)+' '+b+' Z" fill="#ffe2b8" stroke="#c99a2e" stroke-width="5" stroke-linejoin="round"/>' +
+      '<path d="M'+(w-22)+' '+(m-9)+' L'+w+' '+m+' L'+(w-22)+' '+(m+9)+' Z" fill="#3b4a78"/>' +
+      face((w-8)/2+20, m-2, 1.6); },
+  crayon: function(w,b){ const t=b-84, m=b-42;
+    return '<rect x="0" y="'+t+'" width="'+(w-80)+'" height="84" rx="12" fill="#f29bb5" stroke="#c96585" stroke-width="5"/>' +
+      '<rect x="40" y="'+t+'" width="34" height="84" fill="#fff6e6" stroke="#c96585" stroke-width="3"/>' +
+      '<path d="M'+(w-80)+' '+t+' L'+w+' '+m+' L'+(w-80)+' '+b+' Z" fill="#f29bb5" stroke="#c96585" stroke-width="5" stroke-linejoin="round"/>' +
+      face((w-80)/2+40, m-2, 1.6); },
+  eraser: function(w,b){ const t=b-130;
+    return '<rect x="0" y="'+t+'" width="'+w+'" height="130" rx="22" fill="#ffd6e0" stroke="#d2557a" stroke-width="5"/>' +
+      '<path d="M'+(w*0.30)+' '+t+' V'+b+'" stroke="#d2557a" stroke-width="4"/>' +
+      '<rect x="0" y="'+t+'" width="'+(w*0.30)+'" height="130" rx="22" fill="#9fd3f5" stroke="#4d8fc4" stroke-width="5"/>' +
+      face(w*0.65, b-66, 2); },
+  book: function(w,b){ const t=b-190;
+    return '<rect x="0" y="'+t+'" width="'+w+'" height="190" rx="16" fill="#7fb7f0" stroke="#3f7fc4" stroke-width="5"/>' +
+      '<rect x="26" y="'+(t+12)+'" width="'+(w-38)+'" height="166" rx="8" fill="#fffdf5" stroke="#c9d3e8" stroke-width="3"/>' +
+      '<path d="M'+(w*0.42)+' '+(t+12)+' V'+(t+70)+' L'+(w*0.5)+' '+(t+56)+' L'+(w*0.58)+' '+(t+70)+' V'+(t+12)+' Z" fill="#ffb43d" stroke="#d98d1f" stroke-width="3"/>' +
+      face(w*0.5, b-80, 2) +
+      '<path d="M14 '+(b-16)+' H'+(w-14)+'" stroke="#ff5f7a" stroke-width="8" stroke-linecap="round" stroke-dasharray="18 12"/>'; },
+  desk: function(w,b){
+    return '<rect x="'+(w*0.06)+'" y="'+(b-120)+'" width="26" height="120" rx="6" fill="#c98a36" stroke="#9c6520" stroke-width="4"/>' +
+      '<rect x="'+(w*0.94-26)+'" y="'+(b-120)+'" width="26" height="120" rx="6" fill="#c98a36" stroke="#9c6520" stroke-width="4"/>' +
+      '<rect x="'+(w*0.12)+'" y="'+(b-104)+'" width="'+(w*0.76)+'" height="70" rx="8" fill="#f2c98a" stroke="#c98a36" stroke-width="4"/>' +
+      '<circle cx="'+(w*0.5)+'" cy="'+(b-70)+'" r="6" fill="#9c6520"/>' +
+      '<rect x="0" y="'+(b-160)+'" width="'+w+'" height="42" rx="14" fill="#f6b86a" stroke="#c98a36" stroke-width="5"/>' +
+      '<rect x="'+(w*0.62)+'" y="'+(b-196)+'" width="'+(w*0.16)+'" height="26" rx="5" fill="#7fb7f0" stroke="#3f7fc4" stroke-width="4"/>' +
+      '<rect x="'+(w*0.80)+'" y="'+(b-190)+'" width="'+(w*0.12)+'" height="20" rx="5" fill="#f29bb5" stroke="#c96585" stroke-width="4"/>'; },
+  board: function(w,b){
+    return '<rect x="0" y="0" width="'+w+'" height="'+(b-22)+'" rx="14" fill="#c98a36" stroke="#9c6520" stroke-width="5"/>' +
+      '<rect x="16" y="16" width="'+(w-32)+'" height="'+(b-54)+'" rx="6" fill="#3f8f6b" stroke="#2c6b4f" stroke-width="4"/>' +
+      '<path d="M'+(w*0.08)+' '+(b*0.35)+' H'+(w*0.34)+' M'+(w*0.08)+' '+(b*0.55)+' H'+(w*0.26)+'" stroke="#eafbe4" stroke-width="7" stroke-linecap="round"/>' +
+      '<circle cx="'+(w*0.72)+'" cy="'+(b*0.42)+'" r="'+(b*0.16)+'" fill="none" stroke="#ffe27a" stroke-width="7"/>' +
+      '<rect x="'+(w*0.1)+'" y="'+(b-22)+'" width="'+(w*0.8)+'" height="22" rx="6" fill="#e0a85a" stroke="#9c6520" stroke-width="4"/>' +
+      '<rect x="'+(w*0.2)+'" y="'+(b-17)+'" width="40" height="12" rx="4" fill="#ffffff"/><rect x="'+(w*0.32)+'" y="'+(b-17)+'" width="30" height="12" rx="4" fill="#f29bb5"/>'; },
+  corridor: function(w,b){
+    const t=b-230; let s='';
+    s += '<rect x="0" y="'+t+'" width="'+w+'" height="150" fill="#fff1cf" stroke="#e0c28a" stroke-width="4"/>';
+    [0.04,0.27,0.50,0.73].forEach(function(f){ const x=w*f;
+      s += '<rect x="'+x+'" y="'+(t+22)+'" width="'+(w*0.16)+'" height="128" rx="6" fill="#f2b35a" stroke="#c98a36" stroke-width="4"/>' +
+        '<rect x="'+(x+w*0.03)+'" y="'+(t+36)+'" width="'+(w*0.10)+'" height="40" rx="4" fill="#bfe6ff" stroke="#6aa9d8" stroke-width="3"/>' +
+        '<circle cx="'+(x+w*0.135)+'" cy="'+(t+92)+'" r="5" fill="#7a4b12"/>'; });
+    s += '<path d="M0 '+(t+150)+' H'+w+' L'+w+' '+b+' H0 Z" fill="#f7d9a8" stroke="#d8b27a" stroke-width="4"/>';
+    for(let i=1;i<8;i++){ const x=w*i/8; s += '<path d="M'+x+' '+(t+150)+' L'+(x+(i-4)*w*0.012)+' '+b+'" stroke="#e0bd85" stroke-width="3"/>'; }
+    s += '<path d="M0 '+(t+196)+' H'+w+'" stroke="#e0bd85" stroke-width="3"/>';
+    return s; }
+};
+/* 圖畫：量度工具（水平，長 w，高 h） */
+const TOOL_ART = {
+  clip: function(w,h){ const cy=h/2, sw=Math.max(5,h*0.11);
+    return '<path d="M'+(w*0.12)+' '+(cy-h*0.22)+' H'+(w*0.80)+' Q'+(w*0.97)+' '+(cy-h*0.22)+' '+(w*0.97)+' '+cy+' Q'+(w*0.97)+' '+(cy+h*0.22)+' '+(w*0.80)+' '+(cy+h*0.22)+' H'+(w*0.16)+
+      ' Q'+(w*0.03)+' '+(cy+h*0.22)+' '+(w*0.03)+' '+cy+' Q'+(w*0.03)+' '+(cy-h*0.40)+' '+(w*0.20)+' '+(cy-h*0.40)+' H'+(w*0.78)+
+      '" fill="none" stroke="#6f7fa8" stroke-width="'+(sw+4)+'" stroke-linecap="round"/>' +
+      '<path d="M'+(w*0.12)+' '+(cy-h*0.22)+' H'+(w*0.80)+' Q'+(w*0.97)+' '+(cy-h*0.22)+' '+(w*0.97)+' '+cy+' Q'+(w*0.97)+' '+(cy+h*0.22)+' '+(w*0.80)+' '+(cy+h*0.22)+' H'+(w*0.16)+
+      ' Q'+(w*0.03)+' '+(cy+h*0.22)+' '+(w*0.03)+' '+cy+' Q'+(w*0.03)+' '+(cy-h*0.40)+' '+(w*0.20)+' '+(cy-h*0.40)+' H'+(w*0.78)+
+      '" fill="none" stroke="#d6def0" stroke-width="'+sw+'" stroke-linecap="round"/>'; },
+  eraser: function(w,h){
+    return '<rect x="2" y="'+(h*0.14)+'" width="'+(w-4)+'" height="'+(h*0.72)+'" rx="'+(h*0.16)+'" fill="#ffd6e0" stroke="#d2557a" stroke-width="4"/>' +
+      '<path d="M'+(w*0.34)+' '+(h*0.14)+' V'+(h*0.86)+'" stroke="#d2557a" stroke-width="3"/>' +
+      '<rect x="2" y="'+(h*0.14)+'" width="'+(w*0.34)+'" height="'+(h*0.72)+'" rx="'+(h*0.16)+'" fill="#9fd3f5" stroke="#4d8fc4" stroke-width="4"/>'; },
+  palm: function(w,h){ let s='<g fill="#ffd9b8" stroke="#d99a6c" stroke-width="4" stroke-linejoin="round">';
+    s += '<rect x="'+(w*0.02)+'" y="'+(h*0.40)+'" width="'+(w*0.30)+'" height="'+(h*0.22)+'" rx="'+(h*0.11)+'"/>';
+    [0.10,0.30,0.50,0.68].forEach(function(f,i){ s += '<rect x="'+(w*0.30)+'" y="'+(h*f)+'" width="'+(w*(i===3?0.50:0.64))+'" height="'+(h*0.19)+'" rx="'+(h*0.095)+'"/>'; });
+    s += '<rect x="'+(w*0.22)+'" y="'+(h*0.14)+'" width="'+(w*0.56)+'" height="'+(h*0.76)+'" rx="'+(h*0.24)+'"/></g>';
+    s += face(w*0.50, h*0.50, h/60);
+    return s; },
+  arm: function(w,h){
+    const ink="#d99a6c", sw=Math.max(3,h*0.05);
+    return '<path d="M'+(w*0.02)+' '+(h*0.14)+' Q'+(w*0.13)+' '+(h*0.5)+' '+(w*0.02)+' '+(h*0.86)+' L'+(w*0.30)+' '+(h*0.80)+' Q'+(w*0.36)+' '+(h*0.5)+' '+(w*0.30)+' '+(h*0.20)+' Z" fill="#7fb7f0" stroke="#3f7fc4" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+(w*0.26)+' '+(h*0.30)+' Q'+(w*0.55)+' '+(h*0.27)+' '+(w*0.80)+' '+(h*0.32)+' L'+(w*0.80)+' '+(h*0.68)+' Q'+(w*0.55)+' '+(h*0.73)+' '+(w*0.26)+' '+(h*0.70)+' Z" fill="#ffd9b8" stroke="'+ink+'" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+(w*0.80)+' '+(h*0.30)+' Q'+(w*0.97)+' '+(h*0.26)+' '+(w*0.98)+' '+(h*0.44)+' L'+(w*0.98)+' '+(h*0.60)+' Q'+(w*0.96)+' '+(h*0.74)+' '+(w*0.80)+' '+(h*0.70)+' Z" fill="#ffd9b8" stroke="'+ink+'" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+(w*0.86)+' '+(h*0.31)+' Q'+(w*0.80)+' '+(h*0.14)+' '+(w*0.86)+' '+(h*0.08)+' Q'+(w*0.91)+' '+(h*0.14)+' '+(w*0.90)+' '+(h*0.30)+'" fill="#ffd9b8" stroke="'+ink+'" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+(w*0.90)+' '+(h*0.42)+' H'+(w*0.95)+' M'+(w*0.90)+' '+(h*0.53)+' H'+(w*0.95)+' M'+(w*0.90)+' '+(h*0.63)+' H'+(w*0.94)+'" stroke="'+ink+'" stroke-width="'+(sw*0.7)+'" stroke-linecap="round"/>'; },
+  step: function(w,h){
+    // 側面波鞋，鞋頭向右：鞋踭在左、鞋頭在右，長度由左至右
+    const ink="#b8433f", sw=Math.max(2.5, Math.min(w,h)*0.045);
+    return '<path d="M'+(w*0.05)+' '+(h*0.36)+' Q'+(w*0.05)+' '+(h*0.16)+' '+(w*0.17)+' '+(h*0.14)+' Q'+(w*0.30)+' '+(h*0.12)+' '+(w*0.34)+' '+(h*0.30)+
+      ' L'+(w*0.40)+' '+(h*0.44)+' Q'+(w*0.58)+' '+(h*0.46)+' '+(w*0.72)+' '+(h*0.54)+' Q'+(w*0.95)+' '+(h*0.58)+' '+(w*0.96)+' '+(h*0.74)+
+      ' L'+(w*0.05)+' '+(h*0.74)+' Z" fill="#f26b6b" stroke="'+ink+'" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+(w*0.17)+' '+(h*0.15)+' Q'+(w*0.27)+' '+(h*0.16)+' '+(w*0.31)+' '+(h*0.28)+'" fill="none" stroke="#ffd1d1" stroke-width="'+(sw*1.2)+'" stroke-linecap="round"/>' +
+      '<path d="M'+(w*0.04)+' '+(h*0.72)+' H'+(w*0.965)+' Q'+(w*0.975)+' '+(h*0.72)+' '+(w*0.975)+' '+(h*0.80)+' Q'+(w*0.975)+' '+(h*0.90)+' '+(w*0.90)+' '+(h*0.90)+
+      ' H'+(w*0.10)+' Q'+(w*0.025)+' '+(h*0.90)+' '+(w*0.025)+' '+(h*0.80)+' Q'+(w*0.025)+' '+(h*0.72)+' '+(w*0.04)+' '+(h*0.72)+' Z" fill="#ffffff" stroke="'+ink+'" stroke-width="'+sw+'" stroke-linejoin="round"/>' +
+      '<path d="M'+(w*0.70)+' '+(h*0.55)+' Q'+(w*0.66)+' '+(h*0.66)+' '+(w*0.70)+' '+(h*0.72)+'" fill="none" stroke="'+ink+'" stroke-width="'+(sw*0.8)+'" stroke-linecap="round"/>' +
+      '<path d="M'+(w*0.40)+' '+(h*0.40)+' L'+(w*0.52)+' '+(h*0.36)+' M'+(w*0.44)+' '+(h*0.47)+' L'+(w*0.56)+' '+(h*0.43)+' M'+(w*0.48)+' '+(h*0.54)+' L'+(w*0.60)+' '+(h*0.50)+'" stroke="#ffffff" stroke-width="'+(sw*1.1)+'" stroke-linecap="round"/>'; }
+
+};
+function toolIconSVG(k){
+  return '<svg viewBox="0 0 160 100" aria-hidden="true">' + TOOL_ART[k](160,100) + '</svg>';
+}
+function buildToolRounds(){
   return [
-    {type:"len", prompt:'跳上平台，站到<span class="target">最長</span>的鉛筆上，然後按「我選好了！」。', lens:[150,250,190], word:"最長"},
-    {type:"len", prompt:'跳上平台，站到<span class="target">最短</span>的彩帶上，然後按「我選好了！」。', lens:[240,140,200], word:"最短"}
+    {obj:"pencil",   name:"鉛筆",       size:"short", answer:"clip",   cards:["clip","palm","step"],   units:6},
+    {obj:"crayon",   name:"蠟筆",       size:"short", answer:"eraser", cards:["eraser","step","arm"],  units:5},
+    {obj:"eraser",   name:"擦膠",       size:"short", answer:"clip",   cards:["palm","clip","step"],   units:5},
+    {obj:"book",     name:"書本一邊", size:"short", answer:"eraser", cards:["step","eraser","palm"], units:6},
+    {obj:"desk",     name:"書桌",       size:"long",  answer:"arm",    cards:["clip","arm","eraser"],  units:4},
+    {obj:"board",    name:"黑板",       size:"long",  answer:"step",   cards:["eraser","clip","step"], units:4},
+    {obj:"corridor", name:"走廊",       size:"long",  answer:"step",   cards:["clip","palm","step"],   units:7}
   ];
 }
-function startJump(){ jump.rounds = buildJumpRounds(); state.total = jump.rounds.length; renderJump(); }
-function renderJump(){
-  setProgress(); fb(""); state.locked=false; state.firstTry=true;
-  const R = jump.rounds[state.idx];
-  $("prompt").innerHTML = R.prompt;
-  $("stage").innerHTML = '<div class="jumpWrap"><canvas id="cv" width="960" height="540" aria-label="跳跳長短遊戲畫面"></canvas>' +
-    '<div class="touchPad"><div class="grp"><button class="pad" id="padL" aria-label="向左">◀</button><button class="pad" id="padR" aria-label="向右">▶</button></div>' +
-    '<div class="grp">' + '<button class="btn good" id="btnPick" style="font-size:26px">我選好了！</button>' +
-    '<button class="pad jumpBtn" id="padJ">跳 ▲</button></div></div>' +
-    '<p style="text-align:center;color:#5d6a8c;font-size:19px;margin:6px 0 0">鍵盤：← → 移動，空白鍵或 ↑ 跳。</p></div>';
-  setupJumpRound(R);
-  bindPad("padL","l"); bindPad("padR","r");
-  $("padJ").addEventListener("pointerdown", function(e){ e.preventDefault(); doJump(); });
-  $("btnPick").onclick = pickLen;
-  actions([teacherRevealBtn(revealJump), {text:"重新開始這一題", id:"btnRetry", on:function(){ renderJump(); }}]);
-  jump.running = true; jump.last = performance.now();
-  cancelAnimationFrame(jump.raf); jump.raf = requestAnimationFrame(loopJump);
+const tool = {rounds:[], order:[], answered:false};
+function startTool(){ tool.rounds = buildToolRounds(); state.total = tool.rounds.length; renderTool(); }
+function renderTool(){
+  setProgress(); fb(""); state.locked=false; state.firstTry=true; tool.answered=false;
+  const R = tool.rounds[state.idx];
+  $("prompt").innerHTML = '量度<span class="target">' + R.name + '</span>的長度，哪一個工具較適當？';
+  const W = 760, H = R.obj==="corridor" ? 250 : (R.size==="short" ? 230 : 250);
+  const pic = '<div class="toolPic"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+R.name+'">' +
+    '<ellipse cx="'+(W/2)+'" cy="'+(H-8)+'" rx="'+(W*0.46)+'" ry="8" fill="#e9eef7"/>' +
+    '<g transform="translate(30,0)">' + OBJ_ART[R.obj](W-60, H-16) + '</g></svg></div>';
+  const cards = '<div class="toolCards" id="toolCards">' + R.cards.map(function(k){
+      return '<button class="toolCard" data-k="'+k+'"><span class="pic">'+toolIconSVG(k)+'</span><span class="nm">'+TOOLS[k].name+'</span></button>'; }).join("") + '</div>';
+  $("stage").innerHTML = '<div class="toolWrap" id="toolWrap">' + pic + cards + '</div>';
+  document.querySelectorAll("#toolCards .toolCard").forEach(function(b){ b.onclick = function(){ answerTool(b.dataset.k, b); }; });
+  actions([teacherRevealBtn(revealTool)]);
 }
-function bindPad(id, key){
-  const el = $(id);
-  el.addEventListener("pointerdown", function(e){ e.preventDefault(); jump.keys[key]=true; el.classList.add("down"); try{el.setPointerCapture(e.pointerId);}catch(err){} });
-  const up = function(){ jump.keys[key]=false; el.classList.remove("down"); };
-  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", up);
+function wrongReason(R, k){
+  const t = TOOLS[k].name;
+  if(R.size==="short") return t + "太長，不適合量度" + R.name + "。";
+  if(k==="palm") return "手掌不夠長，要量很多次，不方便量度" + R.name + "。";
+  return t + "太短，要量很多次，不適合量度" + R.name + "。";
 }
-function stopJump(){ jump.running=false; cancelAnimationFrame(jump.raf); jump.keys.l=jump.keys.r=false; }
-function setupJumpRound(R){
-  const W=jump.W, H=jump.H;
-  jump.p = {x:40, y:H-80-56, w:52, h:56, vx:0, vy:0, onGround:true, face:1, squash:0};
-  jump.plats = [{x:0,y:H-80,w:W,h:80,ground:true}];
-  jump.items = []; jump.particles=[]; jump.collected=0; jump.wrongs=0; jump.msg=""; jump.msgT=0; jump.stand=null;
-  const xs = [150, 420, 690];
-  const order = shuffle([0,1,2]);
-  R.lens.forEach(function(L,i){});
-  jump.pedestals = order.map(function(oi,i){ return {x:xs[i], len:R.lens[oi], idx:oi}; });
-  jump.pedestals.forEach(function(pd){ jump.plats.push({x:pd.x, y:380, w:220, h:18, ped:pd}); });
-  const Ls = R.lens;
-  const best = R.word==="最長" ? Math.max.apply(null,Ls) : Math.min.apply(null,Ls);
-    jump.bestLen = best;
-}
-function doJump(){ const p=jump.p; if(!jump.running || state.locked) return; if(p && p.onGround){ p.vy = -17.5; p.onGround=false; sndJump(); } }
-document.addEventListener("keydown", function(e){
-  if(state.mode!=="jump" || !jump.running || !$("scrPlay").classList.contains("on")) return;
-  if(e.key==="ArrowLeft"||e.key==="a"){ jump.keys.l=true; e.preventDefault(); }
-  if(e.key==="ArrowRight"||e.key==="d"){ jump.keys.r=true; e.preventDefault(); }
-  if(e.key===" "||e.key==="ArrowUp"||e.key==="w"){ doJump(); e.preventDefault(); }
-  if(e.key==="Enter" && jump.rounds[state.idx]){ pickLen(); }
-});
-document.addEventListener("keyup", function(e){
-  if(e.key==="ArrowLeft"||e.key==="a") jump.keys.l=false;
-  if(e.key==="ArrowRight"||e.key==="d") jump.keys.r=false;
-});
-function loopJump(t){
-  if(!jump.running) return;
-  const dt = Math.min(2.2, (t - jump.last)/16.67); jump.last = t;
-  stepJump(dt);
-  drawJump();
-  jump.raf = requestAnimationFrame(loopJump);
-}
-function stepJump(dt){
-  const p = jump.p, W=jump.W;
-  const acc = 0.9, maxV = 6.2;
-  if(jump.keys.l){ p.vx -= acc*dt; p.face=-1; }
-  if(jump.keys.r){ p.vx += acc*dt; p.face=1; }
-  if(!jump.keys.l && !jump.keys.r){ p.vx *= Math.pow(0.8, dt); if(Math.abs(p.vx)<0.1) p.vx=0; }
-  p.vx = Math.max(-maxV, Math.min(maxV, p.vx));
-  p.vy += 0.8*dt;
-  if(p.vy > 18) p.vy = 18;
-  p.x += p.vx*dt;
-  const prevBottom = p.y + p.h;
-  p.y += p.vy*dt;
-  p.x = Math.max(0, Math.min(W-p.w, p.x));
-  p.onGround = false;
-  jump.plats.forEach(function(pl){
-    if(p.x + p.w > pl.x && p.x < pl.x + pl.w){
-      if(p.vy >= 0 && prevBottom <= pl.y + 6 && p.y + p.h >= pl.y){
-        p.y = pl.y - p.h; p.vy = 0; p.onGround = true;
-        if(pl.ped) jump.stand = pl.ped;
-      }
-    }
-  });
-  if(!jump.plats.some(function(pl){ return pl.ped && p.onGround && p.x + p.w > pl.x && p.x < pl.x + pl.w && Math.abs(p.y+p.h-pl.y)<2; })) jump.stand = null;
-  if(p.squash>0) p.squash -= 0.08*dt;
-  jump.particles.forEach(function(q){ q.x+=q.vx*dt; q.y+=q.vy*dt; q.vy+=0.3*dt; q.life-=dt; });
-  jump.particles = jump.particles.filter(function(q){ return q.life>0; });
-}
-function drawJump(){
-  const cv = $("cv"); if(!cv) return;
-  const c = cv.getContext("2d"), W=jump.W, H=jump.H;
-  const R = jump.rounds[state.idx];
-  // sky
-  const g = c.createLinearGradient(0,0,0,H); g.addColorStop(0,"#bfe6ff"); g.addColorStop(1,"#eef9ff");
-  c.fillStyle = g; c.fillRect(0,0,W,H);
-  // sun & clouds (flat)
-  c.fillStyle="#ffe27a"; c.beginPath(); c.arc(880,70,40,0,Math.PI*2); c.fill();
-  c.fillStyle="#ffffff";
-  [[120,80],[520,60]].forEach(function(p){ c.beginPath(); c.arc(p[0],p[1],26,0,Math.PI*2); c.arc(p[0]+30,p[1]-12,32,0,Math.PI*2); c.arc(p[0]+64,p[1],24,0,Math.PI*2); c.fill(); });
-  // hills
-  c.fillStyle="#c9ecb4"; c.beginPath(); c.arc(200,H-70,160,Math.PI,0); c.fill(); c.beginPath(); c.arc(760,H-70,200,Math.PI,0); c.fill();
-  // platforms
-  jump.plats.forEach(function(pl){
-    if(pl.ground){ c.fillStyle="#8fce6e"; c.fillRect(pl.x,pl.y,pl.w,pl.h); c.fillStyle="#6fb353"; c.fillRect(pl.x,pl.y,pl.w,10); }
-    else { c.fillStyle="#f2b35a"; roundRect(c,pl.x,pl.y,pl.w,pl.h,8); c.fill(); c.strokeStyle="#c98a36"; c.lineWidth=3; c.stroke(); }
-  });
-  {
-    jump.pedestals.forEach(function(pd){
-      const x0 = pd.x + 110 - pd.len/2, y = 380 - 34;
-      drawLenObj(c, x0, y, pd.len, pd.idx, R.word);
-      // 左端對齊線
-      c.strokeStyle="#e2556b"; c.setLineDash([8,6]); c.lineWidth=3; c.beginPath(); c.moveTo(pd.x+110-125, 380-70); c.lineTo(pd.x+110-125, 380); c.stroke(); c.setLineDash([]);
-    });
-    // labels 甲乙丙 by position
-    const names=["甲","乙","丙"];
-    jump.plats.filter(function(pl){return pl.ped;}).forEach(function(pl,i){ c.fillStyle="#2b4c8c"; c.font="bold 30px sans-serif"; c.textAlign="center"; c.fillText(names[i], pl.x+pl.w/2, 420); });
+function demoSVG(R){
+  const W = 900, short = R.size==="short";
+  const objH = R.obj==="corridor" ? 230 : (short ? 200 : 230);
+  const base = objH - 6;
+  const x0 = 40, L = W - 80;
+  const uh = short ? 54 : 84;
+  const uy = base + 14;
+  const H = uy + uh + 10;
+  let s = '<svg class="demoSvg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+TOOLS[R.answer].name+'沿着'+R.name+'排列">';
+  s += '<g transform="translate('+x0+',0)">' + OBJ_ART[R.obj](L, base) + '</g>';
+  const u = L / R.units;
+  for(let i=0;i<R.units;i++){
+    s += '<g transform="translate('+(x0 + i*u + 2)+','+uy+')">' + TOOL_ART[R.answer](u-4, uh) + '</g>';
   }
-  // particles
-  c.fillStyle="#ffd23d"; jump.particles.forEach(function(q){ c.beginPath(); c.arc(q.x,q.y,5,0,Math.PI*2); c.fill(); });
-  drawFrog(c, jump.p);
+  // 兩端的對齊虛線
+  s += '<path d="M'+x0+' '+(base-2)+' V'+(uy+uh)+' M'+(x0+L)+' '+(base-2)+' V'+(uy+uh)+'" stroke="#e2556b" stroke-width="3" stroke-dasharray="8 6"/>';
+  s += '</svg>';
+  return s;
 }
-function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
-function drawLenObj(c,x,y,L,idx,word){
-  const cols=[["#f6c453","#c99a2e"],["#7fb7f0","#3f7fc4"],["#f29bb5","#c96585"]];
-  const col = cols[idx%3];
-  c.fillStyle=col[0]; c.strokeStyle=col[1]; c.lineWidth=3;
-  roundRect(c,x,y,L,26,12); c.fill(); c.stroke();
+function showToolDemo(R, lead){
+  const wrap = $("toolWrap");
+  wrap.innerHTML = '<div class="toolDemo">' + demoSVG(R) + '</div>';
+  wrap.classList.add("done");
+  fb(lead + TOOLS[R.answer].name + "的長短和" + R.name + "比較配合，一個接一個排列，大約 " + R.units + " 個" + TOOLS[R.answer].name + "。", "ok");
+  actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderTool); }}]);
 }
-function drawFrog(c,p){
-  if(!p) return;
-  c.save(); c.translate(p.x, p.y);
-  const sq = p.squash>0 ? 0.9 : 1;
-  c.translate(p.w/2, p.h); c.scale(p.face*(p.onGround?1:1.05), sq); c.translate(-p.w/2, -p.h);
-  // feet
-  c.fillStyle="#5fb86f"; c.beginPath(); c.ellipse(10,p.h-4,12,6,0,0,Math.PI*2); c.ellipse(p.w-10,p.h-4,12,6,0,0,Math.PI*2); c.fill();
-  // body
-  c.fillStyle="#7fd18b"; c.strokeStyle="#3d9a55"; c.lineWidth=3;
-  roundRect(c,2,12,p.w-4,p.h-16,20); c.fill(); c.stroke();
-  // eyes
-  [[16,12],[p.w-16,12]].forEach(function(e){ c.fillStyle="#7fd18b"; c.beginPath(); c.arc(e[0],e[1],11,0,Math.PI*2); c.fill(); c.stroke(); c.fillStyle="#fff"; c.beginPath(); c.arc(e[0],e[1],7,0,Math.PI*2); c.fill(); c.fillStyle="#2f3a5c"; c.beginPath(); c.arc(e[0]+2,e[1],4,0,Math.PI*2); c.fill(); });
-  // belly
-  c.fillStyle="#e9fbe4"; c.beginPath(); c.ellipse(p.w/2,p.h-20,15,11,0,0,Math.PI*2); c.fill();
-  // smile
-  c.strokeStyle="#2f3a5c"; c.lineWidth=2.5; c.beginPath(); c.arc(p.w/2,p.h-34,8,0.15*Math.PI,0.85*Math.PI); c.stroke();
-  c.fillStyle="#ffb3c1"; c.beginPath(); c.arc(8,p.h-30,4,0,Math.PI*2); c.arc(p.w-8,p.h-30,4,0,Math.PI*2); c.fill();
-  c.restore();
-}
-function pickLen(){
+function answerTool(k, btn){
   if(state.locked) return;
-  const R = jump.rounds[state.idx];
-  if(!jump.stand){ fb("先跳上一個平台，站在物件上。", "bad"); return; }
-  const names=["甲","乙","丙"];
-  const pos = jump.plats.filter(function(pl){return pl.ped;}).indexOf(jump.plats.find(function(pl){ return pl.ped===jump.stand; }));
-  if(jump.stand.len === jump.bestLen){
+  const R = tool.rounds[state.idx];
+  if(k === R.answer){
     state.locked = true; sndOK();
     if(state.firstTry) state.score++;
     setProgress();
-    fb("正確！" + names[pos] + "是" + R.word + "的。", "ok");
-    actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderJump); }}]);
+    showToolDemo(R, "正確！");
   }else{
     state.firstTry=false; sndBad();
-    fb("再看看：比較左端對齊後，哪一條" + R.word + "？", "bad");
+    btn.classList.add("wrong"); setTimeout(function(){ btn.classList.remove("wrong"); }, 600);
+    fb(wrongReason(R, k) + "再選一次。", "bad");
   }
 }
-function revealJump(){
-  const R = jump.rounds[state.idx];
-  state.locked = true; jump.wrongs = 99; state.firstTry = false;
-  {
-    const pls = jump.plats.filter(function(pl){return pl.ped;});
-    const i = pls.findIndex(function(pl){ return pl.ped.len===jump.bestLen; });
-    fb("答案：第 " + (i+1) + " 個平台（" + ["甲","乙","丙"][i] + "）是" + R.word + "的。", "ok");
-  }
-  actions([{text: state.idx+1>=state.total ? "看看成績 ▶" : "下一題 ▶", cls:"primary", id:"btnNext", on:function(){ nextOrEnd(renderJump); }}]);
+function revealTool(){
+  if(state.locked) return;
+  const R = tool.rounds[state.idx];
+  state.locked = true; state.firstTry = false;
+  document.querySelectorAll("#toolCards .toolCard").forEach(function(b){ if(b.dataset.k===R.answer) b.classList.add("show"); });
+  sndOK();
+  showToolDemo(R, "答案：" + TOOLS[R.answer].name + "。");
 }
 
-const MODES = {jump:{start:startJump}, len:{start:startLen}};
+const MODES = {tool:{start:startTool}, len:{start:startLen}};
 
 /* ---------- wiring ---------- */
 document.querySelectorAll(".modeCard").forEach(function(b){ b.addEventListener("click", function(){ startMode(b.dataset.mode); }); });
@@ -411,7 +423,7 @@ $("btnAgain").addEventListener("click", function(){ startMode(state.mode); });
 $("btnSound").addEventListener("click", function(){ state.sound=!state.sound; $("btnSound").textContent = state.sound ? "🔊 聲效" : "🔇 聲效"; });
 
 window.__game = {
-  state: state, start: startMode, jump: jump, len: len,
-  pickLen: pickLen, alignLen: alignLen
+  state: state, start: startMode, tool: tool, len: len,
+  alignLen: alignLen
 };
 })();
