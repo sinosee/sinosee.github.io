@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#f4a63a">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="泰國旅行記帳：泰銖港紙即時換算、相片回憶、離線可用。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="泰旅記帳">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
+  <title>泰國旅行記帳</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./fonts/fonts.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <img class="mascot" src="./assets/mascot.png" width="52" height="52" alt="戴草帽的小象">
+      <div class="brand">
+        <h1>泰國旅行記帳</h1>
+        <p>泰銖 · 港紙 · 相片回憶</p>
+      </div>
+    </header>
+
+    <main class="main" id="main"></main>
+
+    <button type="button" class="fab" id="fab-add" aria-label="新增記帳">＋ 新增記帳</button>
+
+    <nav class="tabbar" aria-label="主要分頁">
+      <button type="button" class="tab is-active" data-tab="ledger" aria-current="page">
+        <span class="tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <span>記帳</span>
+      </button>
+      <button type="button" class="tab" data-tab="stats">
+        <span class="tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 19V10M12 19V5M19 19v-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <span>統計</span>
+      </button>
+      <button type="button" class="tab" data-tab="photos">
+        <span class="tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12.5" r="3.1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 6.2 9.2 4.5h5.6L16 6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </span>
+        <span>相片牆</span>
+      </button>
+      <button type="button" class="tab" data-tab="settings">
+        <span class="tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.8v2.1M12 18.1v2.1M4.9 7.1l1.8 1.1M17.3 15.8l1.8 1.1M4.9 16.9l1.8-1.1M17.3 8.2l1.8-1.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <span>設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <section class="sheet" id="expense-sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h2 id="sheet-title">新增記帳</h2>
+    <form id="expense-form" novalidate>
+      <div class="amount-card">
+        <label class="sr-only" for="amount-input">金額</label>
+        <input id="amount-input" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0" enterkeyhint="done">
+        <div class="currency-toggle" role="group" aria-label="輸入貨幣">
+          <button type="button" class="currency-btn is-active" data-currency="THB">泰銖</button>
+          <button type="button" class="currency-btn" data-currency="HKD">港紙</button>
+        </div>
+        <p class="convert-hint" id="convert-hint">約 HK$0.00</p>
+      </div>
+
+      <fieldset class="field">
+        <legend>分類</legend>
+        <div class="chips" id="category-chips"></div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>付款方式</legend>
+        <div class="chips" id="payment-chips"></div>
+      </fieldset>
+
+      <label class="field">
+        <span>日期時間</span>
+        <input id="datetime-input" type="datetime-local">
+      </label>
+
+      <label class="field">
+        <span>標題</span>
+        <input id="title-input" type="text" maxlength="40" placeholder="例如：芒果糯米飯" autocomplete="off">
+      </label>
+
+      <label class="field">
+        <span>備註</span>
+        <textarea id="note-input" rows="2" maxlength="200" placeholder="想記低嘅細節"></textarea>
+      </label>
+
+      <div class="field">
+        <span>相片</span>
+        <div class="photo-actions">
+          <button type="button" class="photo-btn photo-btn-camera" id="btn-camera">即刻影相</button>
+          <button type="button" class="photo-btn photo-btn-library" id="btn-library">揀相簿相</button>
+        </div>
+        <input id="camera-input" class="sr-only" type="file" accept="image/*" capture="environment">
+        <input id="library-input" class="sr-only" type="file" accept="image/*" multiple>
+        <div class="photo-previews" id="photo-previews"></div>
+        <p class="photo-hint">每筆記帳都可以影相或揀相，會自動壓縮方便儲存。</p>
+      </div>
+
+      <button type="submit" class="btn-primary" id="btn-save">儲存記帳</button>
+      <button type="button" class="btn-ghost" id="btn-cancel">取消</button>
+      <button type="button" class="btn-danger" id="btn-delete" hidden>刪除呢筆記帳</button>
+    </form>
+  </section>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button type="button" class="lightbox-close" id="lightbox-close" aria-label="關閉相片">×</button>
+    <img id="lightbox-image" alt="">
+    <div class="lightbox-meta">
+      <h3 id="lightbox-title"></h3>
+      <p id="lightbox-amount"></p>
+      <p id="lightbox-date"></p>
+      <p id="lightbox-note"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <div class="modal-backdrop" id="confirm-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h3 id="confirm-title">確認</h3>
+      <p id="confirm-message"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="confirm-cancel">取消</button>
+        <button type="button" class="btn-danger" id="confirm-ok">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./db.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
