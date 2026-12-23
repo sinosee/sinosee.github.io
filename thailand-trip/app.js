@@ -543,6 +543,7 @@
     renderPreviews();
     els.sheet.hidden = false;
     els.backdrop.hidden = false;
+    document.body.classList.add("sheet-open");
     setTimeout(() => els.amount.focus(), 50);
   }
 
@@ -551,6 +552,7 @@
     state.sheet.photos = [];
     els.sheet.hidden = true;
     els.backdrop.hidden = true;
+    document.body.classList.remove("sheet-open");
     els.cameraInput.value = "";
     els.libraryInput.value = "";
   }
@@ -632,12 +634,14 @@
     els.lightboxDate.textContent = formatLongDate(expense.datetime);
     els.lightboxNote.textContent = expense.note || "冇備註";
     els.lightbox.hidden = false;
+    document.body.classList.add("lightbox-open");
   }
 
   function closeLightbox() {
     state.lightbox = null;
     els.lightbox.hidden = true;
     els.lightboxImage.removeAttribute("src");
+    document.body.classList.remove("lightbox-open");
   }
 
   function downloadFile(filename, blob) {
@@ -754,6 +758,7 @@
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         state.tab = tab.dataset.tab;
+        els.toast.hidden = true;
         render();
       });
     });
