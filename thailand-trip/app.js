@@ -1,0 +1,872 @@
+(function () {
+  const CATEGORIES = [
+    { id: "food", label: "美食飲品", emoji: "🥭" },
+    { id: "transport", label: "交通出行", emoji: "🛺" },
+    { id: "shopping", label: "購物手信", emoji: "🛍️" },
+    { id: "spa", label: "按摩水療", emoji: "💆" },
+    { id: "tickets", label: "景點門票", emoji: "🎟️" },
+    { id: "hotel", label: "住宿酒店", emoji: "🏨" },
+    { id: "other", label: "其他", emoji: "✨" },
+  ];
+  const PAYMENTS = [
+    { id: "cash", label: "現金" },
+    { id: "card", label: "信用卡" },
+    { id: "ewallet", label: "電子支付" },
+  ];
+  const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+
+  const state = {
+    tab: "ledger",
+    expenses: [],
+    settings: { rate: 4.32, budgetHKD: 0 },
+    objectUrls: [],
+    sheet: {
+      open: false,
+      editingId: null,
+      currency: "THB",
+      category: "food",
+      payment: "cash",
+      photos: [],
+    },
+    lightbox: null,
+  };
+
+  const els = {
+    app: document.getElementById("app"),
+    main: document.getElementById("main"),
+    fab: document.getElementById("fab-add"),
+    sheet: document.getElementById("expense-sheet"),
+    backdrop: document.getElementById("sheet-backdrop"),
+    form: document.getElementById("expense-form"),
+    sheetTitle: document.getElementById("sheet-title"),
+    amount: document.getElementById("amount-input"),
+    convertHint: document.getElementById("convert-hint"),
+    categoryChips: document.getElementById("category-chips"),
+    paymentChips: document.getElementById("payment-chips"),
+    datetime: document.getElementById("datetime-input"),
+    title: document.getElementById("title-input"),
+    note: document.getElementById("note-input"),
+    cameraInput: document.getElementById("camera-input"),
+    libraryInput: document.getElementById("library-input"),
+    previews: document.getElementById("photo-previews"),
+    saveBtn: document.getElementById("btn-save"),
+    cancelBtn: document.getElementById("btn-cancel"),
+    deleteBtn: document.getElementById("btn-delete"),
+    lightbox: document.getElementById("lightbox"),
+    lightboxImage: document.getElementById("lightbox-image"),
+    lightboxTitle: document.getElementById("lightbox-title"),
+    lightboxAmount: document.getElementById("lightbox-amount"),
+    lightboxDate: document.getElementById("lightbox-date"),
+    lightboxNote: document.getElementById("lightbox-note"),
+    toast: document.getElementById("toast"),
+    confirmBackdrop: document.getElementById("confirm-backdrop"),
+    confirmTitle: document.getElementById("confirm-title"),
+    confirmMessage: document.getElementById("confirm-message"),
+    confirmOk: document.getElementById("confirm-ok"),
+    confirmCancel: document.getElementById("confirm-cancel"),
+  };
+
+  function uid() {
+    return "exp_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function rate() {
+    const n = Number(state.settings.rate);
+    return n > 0 ? n : 4.32;
+  }
+
+  function thbToHkd(thb) {
+    return Number(thb || 0) / rate();
+  }
+
+  function hkdToThb(hkd) {
+    return Number(hkd || 0) * rate();
+  }
+
+  function money(n, digits) {
+    return Number(n || 0).toLocaleString("en-HK", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+  }
+
+  function formatTHB(n) {
+    return "฿" + money(n, 2);
+  }
+
+  function formatHKD(n) {
+    return "HK$" + money(n, 2);
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function categoryOf(id) {
+    return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+  }
+
+  function paymentOf(id) {
+    return PAYMENTS.find((p) => p.id === id) || PAYMENTS[0];
+  }
+
+  function parseLocalInput(value) {
+    if (!value) return new Date();
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? new Date() : d;
+  }
+
+  function toDatetimeLocal(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    const pad = (n) => String(n).padStart(2, "0");
+    return (
+      d.getFullYear() +
+      "-" +
+      pad(d.getMonth() + 1) +
+      "-" +
+      pad(d.getDate()) +
+      "T" +
+      pad(d.getHours()) +
+      ":" +
+      pad(d.getMinutes())
+    );
+  }
+
+  function dayKey(iso) {
+    const d = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  function todayKey() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  function formatDayLabel(key) {
+    const [y, m, d] = key.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    const prefix = key === todayKey() ? "今日 · " : "";
+    return prefix + m + "月" + d + "日 " + WEEKDAYS[date.getDay()];
+  }
+
+  function formatShortDate(iso) {
+    const d = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    return d.getMonth() + 1 + "月" + d.getDate() + "日 " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function formatLongDate(iso) {
+    const d = new Date(iso);
+    return (
+      d.getFullYear() +
+      "年" +
+      (d.getMonth() + 1) +
+      "月" +
+      d.getDate() +
+      "日 " +
+      WEEKDAYS[d.getDay()] +
+      " " +
+      String(d.getHours()).padStart(2, "0") +
+      ":" +
+      String(d.getMinutes()).padStart(2, "0")
+    );
+  }
+
+  function expenseTitle(expense) {
+    return expense.title || categoryOf(expense.category).label;
+  }
+
+  function totals(list) {
+    return list.reduce(
+      (acc, row) => {
+        acc.thb += Number(row.amountTHB || 0);
+        acc.hkd += Number(row.amountHKD || 0);
+        return acc;
+      },
+      { thb: 0, hkd: 0 }
+    );
+  }
+
+  function revokeUrls() {
+    state.objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    state.objectUrls = [];
+  }
+
+  function blobUrl(blob) {
+    const url = URL.createObjectURL(blob);
+    state.objectUrls.push(url);
+    return url;
+  }
+
+  function photoBlob(photo) {
+    if (!photo) return null;
+    if (photo.blob instanceof Blob) return photo.blob;
+    return null;
+  }
+
+  function showToast(message) {
+    els.toast.hidden = false;
+    els.toast.textContent = message;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => {
+      els.toast.hidden = true;
+    }, 1800);
+  }
+
+  function confirmDialog(title, message) {
+    return new Promise((resolve) => {
+      els.confirmTitle.textContent = title;
+      els.confirmMessage.textContent = message;
+      els.confirmBackdrop.hidden = false;
+      const finish = (ok) => {
+        els.confirmBackdrop.hidden = true;
+        els.confirmOk.onclick = null;
+        els.confirmCancel.onclick = null;
+        resolve(ok);
+      };
+      els.confirmOk.onclick = () => finish(true);
+      els.confirmCancel.onclick = () => finish(false);
+    });
+  }
+
+  async function compressImage(file) {
+    const bitmap = await loadBitmap(file);
+    const max = 1200;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    if (bitmap.close) bitmap.close();
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((out) => (out ? resolve(out) : reject(new Error("相片壓縮失敗"))), "image/jpeg", 0.75);
+    });
+    return { id: uid(), blob, mime: "image/jpeg", width, height };
+  }
+
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file).catch(() => loadHtmlImage(file));
+    }
+    return loadHtmlImage(file);
+  }
+
+  function loadHtmlImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("未能讀取相片"));
+      };
+      img.src = url;
+    });
+  }
+
+  function renderChips() {
+    els.categoryChips.innerHTML = CATEGORIES.map(
+      (c) =>
+        `<button type="button" class="chip${state.sheet.category === c.id ? " is-active" : ""}" data-category="${c.id}">${c.label}</button>`
+    ).join("");
+    els.paymentChips.innerHTML = PAYMENTS.map(
+      (p) =>
+        `<button type="button" class="chip${state.sheet.payment === p.id ? " is-active" : ""}" data-payment="${p.id}">${p.label}</button>`
+    ).join("");
+  }
+
+  function currentEnteredAmount() {
+    const raw = String(els.amount.value || "").replace(/,/g, "").trim();
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function convertedAmounts() {
+    const entered = currentEnteredAmount();
+    if (state.sheet.currency === "HKD") {
+      return { thb: hkdToThb(entered), hkd: entered };
+    }
+    return { thb: entered, hkd: thbToHkd(entered) };
+  }
+
+  function updateConvertHint() {
+    const { thb, hkd } = convertedAmounts();
+    if (state.sheet.currency === "HKD") {
+      els.convertHint.textContent = "約 " + formatTHB(thb);
+    } else {
+      els.convertHint.textContent = "約 " + formatHKD(hkd);
+    }
+    document.querySelectorAll(".currency-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.currency === state.sheet.currency);
+    });
+  }
+
+  function renderPreviews() {
+    els.previews.innerHTML = state.sheet.photos
+      .map((photo, index) => {
+        const blob = photoBlob(photo);
+        const src = blob ? blobUrl(photo.blob) : photo.previewUrl || "";
+        return `<div class="preview"><img src="${src}" alt="相片 ${index + 1}"><button type="button" data-remove-photo="${index}" aria-label="移除相片">×</button></div>`;
+      })
+      .join("");
+  }
+
+  function renderLedger() {
+    const all = totals(state.expenses);
+    const todayRows = state.expenses.filter((row) => dayKey(row.datetime) === todayKey());
+    const today = totals(todayRows);
+    const groups = [];
+    const map = new Map();
+    state.expenses.forEach((row) => {
+      const key = dayKey(row.datetime);
+      if (!map.has(key)) {
+        const group = { key, rows: [] };
+        map.set(key, group);
+        groups.push(group);
+      }
+      map.get(key).rows.push(row);
+    });
+
+    const listHtml = groups.length
+      ? groups
+          .map((group) => {
+            const dayTotal = totals(group.rows);
+            const cards = group.rows
+              .map((row) => {
+                const cat = categoryOf(row.category);
+                const photos = row.photos || [];
+                const first = photos[0] ? photoBlob(photos[0]) : null;
+                const thumb = first
+                  ? `<img class="thumb" src="${blobUrl(first)}" alt="" data-photo-expense="${row.id}" data-photo-index="0">`
+                  : `<div class="thumb-fallback" aria-hidden="true">${cat.emoji}</div>`;
+                const minis =
+                  photos.length > 1
+                    ? `<div class="mini-thumbs">${photos
+                        .slice(0, 3)
+                        .map((p, i) => {
+                          const blob = photoBlob(p);
+                          return blob
+                            ? `<img src="${blobUrl(blob)}" alt="" data-photo-expense="${row.id}" data-photo-index="${i}">`
+                            : "";
+                        })
+                        .join("")}</div>`
+                    : "";
+                return `<div class="expense-card" data-edit="${row.id}" role="button" tabindex="0">
+                  ${thumb}
+                  <div class="expense-copy">
+                    <h3>${escapeHtml(expenseTitle(row))}</h3>
+                    <p>${escapeHtml(formatShortDate(row.datetime))} · ${escapeHtml(paymentOf(row.payment).label)}</p>
+                    ${minis}
+                  </div>
+                  <div class="expense-amt">
+                    <strong>${formatTHB(row.amountTHB)}</strong>
+                    <span>${formatHKD(row.amountHKD)}</span>
+                  </div>
+                </div>`;
+              })
+              .join("");
+            return `<section class="day-group">
+              <div class="day-head"><strong>${escapeHtml(formatDayLabel(group.key))}</strong><span>${formatTHB(dayTotal.thb)} · ${formatHKD(dayTotal.hkd)}</span></div>
+              ${cards}
+            </section>`;
+          })
+          .join("")
+      : `<div class="empty">未有記帳，撳右下角「新增記帳」開始記低泰國花費。</div>`;
+
+    els.main.innerHTML = `
+      <section class="summary-card">
+        <p class="summary-label">總使費</p>
+        <p class="summary-thb">${formatTHB(all.thb)}</p>
+        <p class="summary-hkd">約 ${formatHKD(all.hkd)}</p>
+        <div class="summary-pills">
+          <div class="summary-pill"><span>今日使費</span><strong>${formatTHB(today.thb)}</strong></div>
+          <div class="summary-pill"><span>1 港紙兌泰銖</span><strong>${money(rate(), 2)}</strong></div>
+        </div>
+      </section>
+      <div class="section-head"><h2>記帳紀錄</h2><span class="count">${state.expenses.length} 筆</span></div>
+      ${listHtml}
+    `;
+  }
+
+  function renderStats() {
+    const all = totals(state.expenses);
+    const byCat = CATEGORIES.map((cat) => {
+      const rows = state.expenses.filter((row) => row.category === cat.id);
+      const sum = totals(rows);
+      return { ...cat, ...sum, count: rows.length };
+    }).filter((row) => row.count > 0);
+    const max = Math.max(1, ...byCat.map((row) => row.thb));
+    const budget = Number(state.settings.budgetHKD || 0);
+    const budgetPct = budget > 0 ? Math.min(100, (all.hkd / budget) * 100) : 0;
+    const bars = byCat.length
+      ? byCat
+          .map(
+            (row) => `<div class="bar-row">
+              <div class="bar-meta"><span>${row.emoji} ${row.label} · ${row.count} 筆</span><span>${formatTHB(row.thb)}</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${(row.thb / max) * 100}%"></div></div>
+            </div>`
+          )
+          .join("")
+      : `<p class="hint">未有分類資料，先新增幾筆記帳。</p>`;
+
+    els.main.innerHTML = `
+      <section class="summary-card">
+        <p class="summary-label">旅程總使費</p>
+        <p class="summary-thb">${formatTHB(all.thb)}</p>
+        <p class="summary-hkd">約 ${formatHKD(all.hkd)}</p>
+      </section>
+      <section class="stats-card">
+        <h2>分類統計</h2>
+        ${bars}
+      </section>
+      <section class="stats-card budget-box">
+        <h2>預算進度</h2>
+        ${
+          budget > 0
+            ? `<p>已用 ${formatHKD(all.hkd)} / 預算 ${formatHKD(budget)}</p>
+               <div class="bar-track budget-track"><div class="bar-fill" style="width:${budgetPct}%"></div></div>
+               <p class="hint">${budgetPct >= 100 ? "已經超出預算，使費要留神呀。" : "仲剩 " + formatHKD(Math.max(0, budget - all.hkd))}</p>`
+            : `<p class="hint">未設定預算。可以去「設定」輸入港紙預算。</p>`
+        }
+      </section>
+    `;
+  }
+
+  function allPhotos() {
+    const items = [];
+    state.expenses.forEach((expense) => {
+      (expense.photos || []).forEach((photo, index) => {
+        items.push({ expense, photo, index });
+      });
+    });
+    return items;
+  }
+
+  function renderPhotos() {
+    const items = allPhotos();
+    const grid = items.length
+      ? `<div class="photo-grid">${items
+          .map((item) => {
+            const blob = photoBlob(item.photo);
+            return blob
+              ? `<button type="button" data-photo-expense="${item.expense.id}" data-photo-index="${item.index}"><img src="${blobUrl(blob)}" alt="${escapeHtml(expenseTitle(item.expense))}"></button>`
+              : "";
+          })
+          .join("")}</div>`
+      : `<div class="empty">未有相片。新增記帳時可以即刻影相或揀相簿相。</div>`;
+    els.main.innerHTML = `
+      <div class="section-head"><h2>相片牆</h2><span class="count">${items.length} 張</span></div>
+      ${grid}
+    `;
+  }
+
+  function renderSettings() {
+    els.main.innerHTML = `
+      <section class="settings-card">
+        <h2>匯率</h2>
+        <label><span>1 港紙兌泰銖</span><input id="rate-input" type="number" min="0.01" step="0.01" value="${escapeHtml(rate())}"></label>
+        <p class="hint">預設 4.32。換算公式：港紙 = 泰銖 ÷ 匯率。</p>
+        <button type="button" class="btn-primary" id="save-rate">儲存匯率</button>
+      </section>
+      <section class="settings-card">
+        <h2>預算</h2>
+        <label><span>全程預算（港紙）</span><input id="budget-input" type="number" min="0" step="1" value="${escapeHtml(state.settings.budgetHKD || "")}" placeholder="例如 3000"></label>
+        <button type="button" class="btn-primary" id="save-budget">儲存預算</button>
+      </section>
+      <section class="settings-card">
+        <h2>備份</h2>
+        <div class="btn-row">
+          <button type="button" class="btn-soft" id="export-csv">匯出 CSV</button>
+          <button type="button" class="btn-soft" id="export-json">匯出 JSON 備份</button>
+          <button type="button" class="btn-soft" id="import-json">匯入 JSON 備份</button>
+        </div>
+        <input id="import-file" class="sr-only" type="file" accept="application/json,.json">
+        <p class="hint">資料只儲存在呢部手機，唔使登入。換機前請先匯出 JSON 備份，入面包含相片。</p>
+      </section>
+      <section class="settings-card">
+        <h2>加入主畫面</h2>
+        <p class="hint">用 iPhone Safari 打開呢頁，撳分享，再揀「加入主畫面」，就可以好似 App 咁用，冇網絡都得。</p>
+      </section>
+    `;
+  }
+
+  function render() {
+    revokeUrls();
+    els.app.dataset.tab = state.tab;
+    document.querySelectorAll(".tab").forEach((tab) => {
+      const active = tab.dataset.tab === state.tab;
+      tab.classList.toggle("is-active", active);
+      if (active) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
+    if (state.tab === "ledger") renderLedger();
+    else if (state.tab === "stats") renderStats();
+    else if (state.tab === "photos") renderPhotos();
+    else renderSettings();
+    if (state.sheet.open) renderPreviews();
+  }
+
+  async function reload() {
+    state.settings = await TripDB.getSettings();
+    state.expenses = await TripDB.listExpenses();
+    render();
+  }
+
+  function openSheet(expense) {
+    state.sheet.open = true;
+    state.sheet.editingId = expense ? expense.id : null;
+    state.sheet.currency = "THB";
+    state.sheet.category = expense ? expense.category : "food";
+    state.sheet.payment = expense ? expense.payment : "cash";
+    state.sheet.photos = expense ? (expense.photos || []).map((p) => ({ ...p })) : [];
+    els.sheetTitle.textContent = expense ? "編輯記帳" : "新增記帳";
+    els.saveBtn.textContent = expense ? "儲存修改" : "儲存記帳";
+    els.deleteBtn.hidden = !expense;
+    els.amount.value = expense ? String(expense.amountTHB) : "";
+    els.datetime.value = toDatetimeLocal(expense ? expense.datetime : new Date());
+    els.title.value = expense ? expense.title || "" : "";
+    els.note.value = expense ? expense.note || "" : "";
+    renderChips();
+    updateConvertHint();
+    renderPreviews();
+    els.sheet.hidden = false;
+    els.backdrop.hidden = false;
+    setTimeout(() => els.amount.focus(), 50);
+  }
+
+  function closeSheet() {
+    state.sheet.open = false;
+    state.sheet.photos = [];
+    els.sheet.hidden = true;
+    els.backdrop.hidden = true;
+    els.cameraInput.value = "";
+    els.libraryInput.value = "";
+  }
+
+  async function addFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    try {
+      for (const file of files) {
+        if (!file.type.startsWith("image/") && file.type !== "") continue;
+        const photo = await compressImage(file);
+        state.sheet.photos.push(photo);
+      }
+      render();
+    } catch (err) {
+      showToast(err.message || "相片處理失敗");
+    }
+  }
+
+  async function saveExpense(event) {
+    event.preventDefault();
+    const { thb, hkd } = convertedAmounts();
+    if (!(thb > 0)) {
+      showToast("請先輸入金額");
+      els.amount.focus();
+      return;
+    }
+    const existing = state.sheet.editingId ? state.expenses.find((row) => row.id === state.sheet.editingId) : null;
+    const record = {
+      id: existing ? existing.id : uid(),
+      title: els.title.value.trim(),
+      note: els.note.value.trim(),
+      category: state.sheet.category,
+      payment: state.sheet.payment,
+      amountTHB: Math.round(thb * 100) / 100,
+      amountHKD: Math.round(hkd * 100) / 100,
+      rate: rate(),
+      datetime: parseLocalInput(els.datetime.value).toISOString(),
+      photos: state.sheet.photos.map((photo) => ({
+        id: photo.id || uid(),
+        blob: photo.blob,
+        mime: photo.mime || "image/jpeg",
+        width: photo.width || 0,
+        height: photo.height || 0,
+      })),
+      createdAt: existing ? existing.createdAt : new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      await TripDB.saveExpense(record);
+      closeSheet();
+      await reload();
+      showToast(existing ? "已更新記帳" : "已新增記帳");
+    } catch (err) {
+      showToast("儲存失敗，可能係儲存空間不足");
+    }
+  }
+
+  async function deleteCurrent() {
+    if (!state.sheet.editingId) return;
+    const ok = await confirmDialog("刪除記帳", "確定刪除呢筆記帳同相關相片？");
+    if (!ok) return;
+    await TripDB.deleteExpense(state.sheet.editingId);
+    closeSheet();
+    await reload();
+    showToast("已刪除記帳");
+  }
+
+  function openLightbox(expenseId, photoIndex) {
+    const expense = state.expenses.find((row) => row.id === expenseId);
+    if (!expense) return;
+    const photo = (expense.photos || [])[photoIndex];
+    const blob = photoBlob(photo);
+    if (!blob) return;
+    state.lightbox = { expenseId, photoIndex };
+    els.lightboxImage.src = blobUrl(blob);
+    els.lightboxTitle.textContent = expenseTitle(expense);
+    els.lightboxAmount.textContent = formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD);
+    els.lightboxDate.textContent = formatLongDate(expense.datetime);
+    els.lightboxNote.textContent = expense.note || "冇備註";
+    els.lightbox.hidden = false;
+  }
+
+  function closeLightbox() {
+    state.lightbox = null;
+    els.lightbox.hidden = true;
+    els.lightboxImage.removeAttribute("src");
+  }
+
+  function downloadFile(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function csvEscape(value) {
+    const text = String(value ?? "");
+    if (/[",\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function exportCsv() {
+    const header = ["日期時間", "標題", "分類", "付款方式", "泰銖", "港紙", "匯率", "備註", "相片數量"];
+    const lines = [header.join(",")];
+    state.expenses
+      .slice()
+      .reverse()
+      .forEach((row) => {
+        lines.push(
+          [
+            formatLongDate(row.datetime),
+            expenseTitle(row),
+            categoryOf(row.category).label,
+            paymentOf(row.payment).label,
+            row.amountTHB,
+            row.amountHKD,
+            row.rate,
+            row.note || "",
+            (row.photos || []).length,
+          ]
+            .map(csvEscape)
+            .join(",")
+        );
+      });
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    downloadFile("thailand-trip-ledger.csv", blob);
+    showToast("已匯出 CSV");
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function dataUrlToBlob(dataUrl) {
+    const res = await fetch(dataUrl);
+    return res.blob();
+  }
+
+  async function exportJson() {
+    const expenses = [];
+    for (const row of state.expenses) {
+      const photos = [];
+      for (const photo of row.photos || []) {
+        photos.push({
+          id: photo.id,
+          mime: photo.mime || "image/jpeg",
+          width: photo.width || 0,
+          height: photo.height || 0,
+          dataUrl: photo.blob ? await blobToDataUrl(photo.blob) : "",
+        });
+      }
+      expenses.push({ ...row, photos });
+    }
+    const payload = {
+      app: "thailand-trip-ledger",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: state.settings,
+      expenses,
+    };
+    downloadFile("thailand-trip-backup.json", new Blob([JSON.stringify(payload)], { type: "application/json" }));
+    showToast("已匯出 JSON 備份");
+  }
+
+  async function importJsonFile(file) {
+    const text = await file.text();
+    const payload = JSON.parse(text);
+    if (!payload || !Array.isArray(payload.expenses)) throw new Error("備份格式不正確");
+    const ok = await confirmDialog("匯入備份", "匯入會取代而家手機入面嘅記帳，確定繼續？");
+    if (!ok) return;
+    const expenses = [];
+    for (const row of payload.expenses) {
+      const photos = [];
+      for (const photo of row.photos || []) {
+        photos.push({
+          id: photo.id || uid(),
+          mime: photo.mime || "image/jpeg",
+          width: photo.width || 0,
+          height: photo.height || 0,
+          blob: photo.dataUrl ? await dataUrlToBlob(photo.dataUrl) : photo.blob,
+        });
+      }
+      expenses.push({ ...row, photos });
+    }
+    await TripDB.replaceAll(expenses, payload.settings || {});
+    await reload();
+    showToast("已匯入備份");
+  }
+
+  function bind() {
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.tab = tab.dataset.tab;
+        render();
+      });
+    });
+    els.fab.addEventListener("click", () => openSheet(null));
+    els.cancelBtn.addEventListener("click", closeSheet);
+    els.backdrop.addEventListener("click", closeSheet);
+    els.form.addEventListener("submit", saveExpense);
+    els.deleteBtn.addEventListener("click", deleteCurrent);
+    els.amount.addEventListener("input", updateConvertHint);
+    document.querySelectorAll(".currency-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.currency;
+        if (next === state.sheet.currency) return;
+        const { thb, hkd } = convertedAmounts();
+        state.sheet.currency = next;
+        els.amount.value = next === "HKD" ? (hkd ? String(Math.round(hkd * 100) / 100) : "") : thb ? String(Math.round(thb * 100) / 100) : "";
+        updateConvertHint();
+      });
+    });
+    els.categoryChips.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-category]");
+      if (!btn) return;
+      state.sheet.category = btn.dataset.category;
+      renderChips();
+    });
+    els.paymentChips.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-payment]");
+      if (!btn) return;
+      state.sheet.payment = btn.dataset.payment;
+      renderChips();
+    });
+    document.getElementById("btn-camera").addEventListener("click", () => els.cameraInput.click());
+    document.getElementById("btn-library").addEventListener("click", () => els.libraryInput.click());
+    els.cameraInput.addEventListener("change", () => addFiles(els.cameraInput.files));
+    els.libraryInput.addEventListener("change", () => addFiles(els.libraryInput.files));
+    els.previews.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-remove-photo]");
+      if (!btn) return;
+      state.sheet.photos.splice(Number(btn.dataset.removePhoto), 1);
+      render();
+    });
+    els.main.addEventListener("click", async (event) => {
+      const photoBtn = event.target.closest("[data-photo-expense]");
+      if (photoBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        openLightbox(photoBtn.dataset.photoExpense, Number(photoBtn.dataset.photoIndex));
+        return;
+      }
+      const card = event.target.closest("[data-edit]");
+      if (card) {
+        const expense = state.expenses.find((row) => row.id === card.dataset.edit);
+        if (expense) openSheet(expense);
+        return;
+      }
+      if (event.target.id === "save-rate") {
+        const input = document.getElementById("rate-input");
+        const next = Number(input.value);
+        if (!(next > 0)) {
+          showToast("請輸入有效匯率");
+          return;
+        }
+        state.settings = await TripDB.saveSettings({ rate: next });
+        render();
+        showToast("已儲存匯率");
+      }
+      if (event.target.id === "save-budget") {
+        const input = document.getElementById("budget-input");
+        const next = Math.max(0, Number(input.value) || 0);
+        state.settings = await TripDB.saveSettings({ budgetHKD: next });
+        render();
+        showToast("已儲存預算");
+      }
+      if (event.target.id === "export-csv") exportCsv();
+      if (event.target.id === "export-json") exportJson();
+      if (event.target.id === "import-json") document.getElementById("import-file").click();
+    });
+    els.main.addEventListener("change", async (event) => {
+      if (event.target.id === "import-file" && event.target.files[0]) {
+        try {
+          await importJsonFile(event.target.files[0]);
+        } catch (err) {
+          showToast(err.message || "匯入失敗");
+        }
+        event.target.value = "";
+      }
+    });
+    document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
+    els.lightbox.addEventListener("click", (event) => {
+      if (event.target === els.lightbox) closeLightbox();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        if (!els.lightbox.hidden) closeLightbox();
+        else if (state.sheet.open) closeSheet();
+      }
+    });
+  }
+
+  async function registerPwa() {
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+    } catch (err) {
+      console.warn("service worker registration failed", err);
+    }
+  }
+
+  bind();
+  renderChips();
+  reload().catch((err) => {
+    console.error(err);
+    showToast("未能讀取本機記帳資料");
+  });
+  registerPwa();
+})();
