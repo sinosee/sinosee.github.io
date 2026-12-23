@@ -52,14 +52,20 @@
       tokens: [],
       current: "0",
       justEvaluated: false,
+      lastExpression: "",
+      percentSuffix: false,
+      percentValue: null,
       error: "",
     };
   }
 
   function expressionText(engine) {
+    if (engine.justEvaluated && engine.lastExpression) return engine.lastExpression;
     const parts = engine.tokens.slice();
-    if (!engine.justEvaluated) {
-      if (!parts.length || isOp(parts[parts.length - 1])) parts.push(engine.current || "0");
+    if (!engine.justEvaluated && engine.current !== "") {
+      if (!parts.length || isOp(parts[parts.length - 1])) {
+        parts.push(engine.current + (engine.percentSuffix ? "%" : ""));
+      }
     }
     return parts.length ? parts.join(" ") : engine.current || "0";
   }
@@ -69,13 +75,16 @@
     try {
       const tokens = engine.tokens.slice();
       if (!engine.justEvaluated) {
-        if (!tokens.length || isOp(tokens[tokens.length - 1])) {
-          tokens.push(engine.current || "0");
+        const pendingZero = engine.current === "0" || engine.current === "0.";
+        const lastOp = tokens[tokens.length - 1];
+        if ((!tokens.length || isOp(lastOp)) && engine.current !== "" && !(lastOp === "÷" && pendingZero)) {
+          tokens.push(engine.percentSuffix && engine.percentValue != null ? String(engine.percentValue) : engine.current);
         }
       } else if (!tokens.length) {
         return Number(engine.current || 0);
       }
       if (tokens.length && isOp(tokens[tokens.length - 1])) tokens.pop();
+      if (!tokens.length) return Number(engine.current || 0);
       return evaluateTokens(tokens);
     } catch (err) {
       return null;
@@ -84,56 +93,69 @@
 
   function inputDigit(engine, digit) {
     engine.error = "";
+    engine.percentSuffix = false;
+    engine.percentValue = null;
     if (engine.justEvaluated) {
       engine.tokens = [];
       engine.current = digit;
       engine.justEvaluated = false;
+      engine.lastExpression = "";
       return;
     }
-    if (engine.current === "0") engine.current = digit;
+    if (engine.current === "" || engine.current === "0") engine.current = digit;
     else engine.current += digit;
   }
 
   function inputDot(engine) {
     engine.error = "";
+    engine.percentSuffix = false;
     if (engine.justEvaluated) {
       engine.tokens = [];
       engine.current = "0.";
       engine.justEvaluated = false;
+      engine.lastExpression = "";
       return;
     }
-    if (!engine.current.includes(".")) engine.current = (engine.current || "0") + ".";
+    if (engine.current === "") engine.current = "0.";
+    else if (!engine.current.includes(".")) engine.current += ".";
   }
 
   function inputOp(engine, op) {
     engine.error = "";
+    engine.percentSuffix = false;
+    engine.lastExpression = "";
     if (engine.justEvaluated) {
       engine.tokens = [engine.current || "0"];
       engine.justEvaluated = false;
-    } else if (!engine.tokens.length || isOp(engine.tokens[engine.tokens.length - 1])) {
-      if (engine.tokens.length && isOp(engine.tokens[engine.tokens.length - 1]) && (!engine.current || engine.current === "0")) {
-        engine.tokens[engine.tokens.length - 1] = op;
-        return;
-      }
-      engine.tokens.push(engine.current || "0");
+    } else if (engine.tokens.length && isOp(engine.tokens[engine.tokens.length - 1]) && engine.current === "") {
+      engine.tokens[engine.tokens.length - 1] = op;
+      return;
     } else {
       engine.tokens.push(engine.current || "0");
     }
     engine.tokens.push(op);
-    engine.current = "0";
+    engine.current = "";
   }
 
   function inputPercent(engine) {
     engine.error = "";
-    const current = Number(engine.current || 0);
+    const typed = engine.current === "" ? "0" : engine.current;
+    const current = Number(typed || 0);
     const last = engine.tokens[engine.tokens.length - 1];
     const prev = engine.tokens[engine.tokens.length - 2];
     let next = current / 100;
+    let showPercent = false;
     if (isOp(last) && (last === "+" || last === "−") && prev !== undefined) {
       next = Number(prev) * (current / 100);
+      engine.current = typed;
+      showPercent = true;
+    } else {
+      engine.current = formatPlain(next);
     }
-    engine.current = formatPlain(next);
+    engine.percentSuffix = showPercent;
+    engine.percentValue = next;
     engine.justEvaluated = false;
+    engine.lastExpression = "";
   }
 
   function inputEquals(engine) {
@@ -141,13 +163,18 @@
     try {
       const tokens = engine.tokens.slice();
       if (!engine.justEvaluated) {
-        if (!tokens.length || isOp(tokens[tokens.length - 1])) tokens.push(engine.current || "0");
+        if ((!tokens.length || isOp(tokens[tokens.length - 1])) && engine.current !== "") {
+          tokens.push(engine.percentSuffix && engine.percentValue != null ? String(engine.percentValue) : engine.current);
+        }
       }
+      if (tokens.length && isOp(tokens[tokens.length - 1])) tokens.pop();
       if (!tokens.length) return;
       const result = evaluateTokens(tokens);
+      engine.lastExpression = expressionText({ ...engine, justEvaluated: false, tokens: engine.tokens, current: engine.current });
       engine.tokens = [];
       engine.current = formatPlain(result);
       engine.justEvaluated = true;
+      engine.percentSuffix = false;
     } catch (err) {
       engine.error = "計唔到，請檢查算式";
     }
@@ -155,13 +182,15 @@
 
   function inputBackspace(engine) {
     engine.error = "";
+    engine.percentSuffix = false;
     if (engine.justEvaluated) {
       engine.current = "0";
       engine.justEvaluated = false;
+      engine.lastExpression = "";
       return;
     }
     if (engine.current && engine.current !== "0") {
-      engine.current = engine.current.slice(0, -1) || "0";
+      engine.current = engine.current.slice(0, -1);
       return;
     }
     if (engine.tokens.length) {
@@ -175,6 +204,9 @@
     engine.tokens = [];
     engine.current = "0";
     engine.justEvaluated = false;
+    engine.lastExpression = "";
+    engine.percentSuffix = false;
+    engine.percentValue = null;
     engine.error = "";
   }
 
