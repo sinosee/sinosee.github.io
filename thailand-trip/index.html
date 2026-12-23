@@ -27,6 +27,7 @@
         <h1>泰國旅行記帳</h1>
         <p>泰銖 · 港紙 · 相片回憶</p>
       </div>
+      <button type="button" class="calc-launch" id="btn-open-calc" aria-label="打開計數機">計數機</button>
     </header>
 
     <main class="main" id="main"></main>
@@ -67,8 +68,11 @@
     <h2 id="sheet-title">新增記帳</h2>
     <form id="expense-form" novalidate>
       <div class="amount-card">
-        <label class="sr-only" for="amount-input">金額</label>
-        <input id="amount-input" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0" enterkeyhint="done">
+        <div class="amount-row">
+          <label class="sr-only" for="amount-input">金額</label>
+          <input id="amount-input" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0" enterkeyhint="done">
+          <button type="button" class="calc-inline-btn" id="btn-inline-calc">計數機</button>
+        </div>
         <div class="currency-toggle" role="group" aria-label="輸入貨幣">
           <button type="button" class="currency-btn is-active" data-currency="THB">泰銖</button>
           <button type="button" class="currency-btn" data-currency="HKD">港紙</button>
@@ -119,6 +123,46 @@
     </form>
   </section>
 
+  <div class="calc-backdrop" id="calc-backdrop" hidden></div>
+  <section class="calc-sheet" id="calc-sheet" hidden aria-modal="true" role="dialog" aria-labelledby="calc-title">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="calc-head">
+      <h2 id="calc-title">計數機</h2>
+      <button type="button" class="calc-close" id="calc-close" aria-label="關閉計數機">×</button>
+    </div>
+    <div class="calc-display">
+      <p class="calc-expression" id="calc-expression">0</p>
+      <p class="calc-result" id="calc-result">0</p>
+      <p class="calc-convert" id="calc-convert">約 HK$0.00</p>
+    </div>
+    <button type="button" class="calc-currency-toggle" id="calc-currency-toggle">泰銖 ⇄ 港紙</button>
+    <p class="calc-currency-label" id="calc-currency-label">而家用緊泰銖計</p>
+    <div class="calc-keys" id="calc-keys">
+      <button type="button" data-calc="C">C</button>
+      <button type="button" data-calc="back">⌫</button>
+      <button type="button" data-calc="%">%</button>
+      <button type="button" data-calc="÷" class="op">÷</button>
+      <button type="button" data-calc="7">7</button>
+      <button type="button" data-calc="8">8</button>
+      <button type="button" data-calc="9">9</button>
+      <button type="button" data-calc="×" class="op">×</button>
+      <button type="button" data-calc="4">4</button>
+      <button type="button" data-calc="5">5</button>
+      <button type="button" data-calc="6">6</button>
+      <button type="button" data-calc="−" class="op">−</button>
+      <button type="button" data-calc="1">1</button>
+      <button type="button" data-calc="2">2</button>
+      <button type="button" data-calc="3">3</button>
+      <button type="button" data-calc="+" class="op">+</button>
+      <button type="button" data-calc="0" class="zero">0</button>
+      <button type="button" data-calc=".">.</button>
+      <button type="button" data-calc="=" class="eq">=</button>
+    </div>
+    <p class="calc-hint">% 可以計折扣、10% 服務費同 7% VAT。</p>
+    <button type="button" class="btn-primary" id="calc-direct-log">直接記帳</button>
+    <button type="button" class="btn-primary" id="calc-apply" hidden>套用金額</button>
+  </section>
+
   <div class="lightbox" id="lightbox" hidden>
     <button type="button" class="lightbox-close" id="lightbox-close" aria-label="關閉相片">×</button>
     <img id="lightbox-image" alt="">
@@ -144,6 +188,7 @@
   </div>
 
   <script src="./db.js"></script>
+  <script src="./calc.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

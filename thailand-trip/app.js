@@ -29,6 +29,12 @@
       photos: [],
     },
     lightbox: null,
+    calc: {
+      open: false,
+      mode: "standalone",
+      currency: "THB",
+      engine: null,
+    },
   };
 
   const els = {
@@ -64,6 +70,14 @@
     confirmMessage: document.getElementById("confirm-message"),
     confirmOk: document.getElementById("confirm-ok"),
     confirmCancel: document.getElementById("confirm-cancel"),
+    calcSheet: document.getElementById("calc-sheet"),
+    calcBackdrop: document.getElementById("calc-backdrop"),
+    calcExpression: document.getElementById("calc-expression"),
+    calcResult: document.getElementById("calc-result"),
+    calcConvert: document.getElementById("calc-convert"),
+    calcCurrencyLabel: document.getElementById("calc-currency-label"),
+    calcDirectLog: document.getElementById("calc-direct-log"),
+    calcApply: document.getElementById("calc-apply"),
   };
 
   function uid() {
@@ -524,17 +538,19 @@
     render();
   }
 
-  function openSheet(expense) {
+  function openSheet(expense, prefill) {
     state.sheet.open = true;
     state.sheet.editingId = expense ? expense.id : null;
-    state.sheet.currency = "THB";
+    state.sheet.currency = expense ? "THB" : prefill && prefill.currency === "HKD" ? "HKD" : "THB";
     state.sheet.category = expense ? expense.category : "food";
     state.sheet.payment = expense ? expense.payment : "cash";
     state.sheet.photos = expense ? (expense.photos || []).map((p) => ({ ...p })) : [];
     els.sheetTitle.textContent = expense ? "編輯記帳" : "新增記帳";
     els.saveBtn.textContent = expense ? "儲存修改" : "儲存記帳";
     els.deleteBtn.hidden = !expense;
-    els.amount.value = expense ? String(expense.amountTHB) : "";
+    if (expense) els.amount.value = String(expense.amountTHB);
+    else if (prefill && Number(prefill.amount) > 0) els.amount.value = String(prefill.amount);
+    else els.amount.value = "";
     els.datetime.value = toDatetimeLocal(expense ? expense.datetime : new Date());
     els.title.value = expense ? expense.title || "" : "";
     els.note.value = expense ? expense.note || "" : "";
@@ -754,6 +770,81 @@
     showToast("已匯入備份");
   }
 
+  function calcAmount() {
+    const value = TripCalc.currentValue(state.calc.engine);
+    return value === null ? null : value;
+  }
+
+  function renderCalculator() {
+    const engine = state.calc.engine;
+    const value = calcAmount();
+    els.calcExpression.textContent = engine.error || TripCalc.expressionText(engine);
+    if (value === null) {
+      els.calcResult.textContent = "錯誤";
+      els.calcConvert.textContent = "請撳 C 重新計";
+    } else if (state.calc.currency === "HKD") {
+      els.calcResult.textContent = formatHKD(value);
+      els.calcConvert.textContent = "約 " + formatTHB(hkdToThb(value));
+    } else {
+      els.calcResult.textContent = formatTHB(value);
+      els.calcConvert.textContent = "約 " + formatHKD(thbToHkd(value));
+    }
+    els.calcCurrencyLabel.textContent = state.calc.currency === "HKD" ? "而家用緊港紙計" : "而家用緊泰銖計";
+    const inline = state.calc.mode === "inline";
+    els.calcDirectLog.hidden = inline;
+    els.calcApply.hidden = !inline;
+  }
+
+  function openCalculator(mode) {
+    state.calc.open = true;
+    state.calc.mode = mode;
+    state.calc.currency = mode === "inline" ? state.sheet.currency : "THB";
+    state.calc.engine = TripCalc.createEngine();
+    if (mode === "inline") TripCalc.seedEngine(state.calc.engine, currentEnteredAmount());
+    renderCalculator();
+    els.calcSheet.hidden = false;
+    els.calcBackdrop.hidden = false;
+    document.body.classList.add("calc-open");
+  }
+
+  function closeCalculator() {
+    state.calc.open = false;
+    els.calcSheet.hidden = true;
+    els.calcBackdrop.hidden = true;
+    document.body.classList.remove("calc-open");
+  }
+
+  function handleCalcKey(key) {
+    const engine = state.calc.engine;
+    if (key === "C") TripCalc.clearEngine(engine);
+    else if (key === "back") TripCalc.inputBackspace(engine);
+    else if (key === "%") TripCalc.inputPercent(engine);
+    else if (key === "=") TripCalc.inputEquals(engine);
+    else if (key === ".") TripCalc.inputDot(engine);
+    else if (key === "+" || key === "−" || key === "×" || key === "÷") TripCalc.inputOp(engine, key);
+    else TripCalc.inputDigit(engine, key);
+    renderCalculator();
+  }
+
+  function toggleCalcCurrency() {
+    const value = calcAmount();
+    if (value === null) return;
+    const nextCurrency = state.calc.currency === "THB" ? "HKD" : "THB";
+    const converted = nextCurrency === "HKD" ? thbToHkd(value) : hkdToThb(value);
+    state.calc.currency = nextCurrency;
+    TripCalc.seedEngine(state.calc.engine, Math.round(converted * 100) / 100);
+    renderCalculator();
+  }
+
+  function applyCalculatorAmount() {
+    const value = calcAmount();
+    if (!(value > 0)) {
+      showToast("請先計出金額");
+      return null;
+    }
+    return Math.round(value * 100) / 100;
+  }
+
   function bind() {
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.addEventListener("click", () => {
@@ -763,6 +854,35 @@
       });
     });
     els.fab.addEventListener("click", () => openSheet(null));
+    document.getElementById("btn-open-calc").addEventListener("click", () => openCalculator("standalone"));
+    document.getElementById("btn-inline-calc").addEventListener("click", () => openCalculator("inline"));
+    document.getElementById("calc-close").addEventListener("click", closeCalculator);
+    els.calcBackdrop.addEventListener("click", closeCalculator);
+    document.getElementById("calc-keys").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-calc]");
+      if (!btn) return;
+      handleCalcKey(btn.dataset.calc);
+    });
+    document.getElementById("calc-currency-toggle").addEventListener("click", toggleCalcCurrency);
+    els.calcDirectLog.addEventListener("click", () => {
+      const amount = applyCalculatorAmount();
+      if (amount === null) return;
+      const currency = state.calc.currency;
+      closeCalculator();
+      openSheet(null, { amount, currency });
+    });
+    els.calcApply.addEventListener("click", () => {
+      const amount = applyCalculatorAmount();
+      if (amount === null) return;
+      if (state.calc.currency !== state.sheet.currency) {
+        const converted = state.sheet.currency === "HKD" ? thbToHkd(amount) : hkdToThb(amount);
+        els.amount.value = String(Math.round(converted * 100) / 100);
+      } else {
+        els.amount.value = String(amount);
+      }
+      updateConvertHint();
+      closeCalculator();
+    });
     els.cancelBtn.addEventListener("click", closeSheet);
     els.backdrop.addEventListener("click", closeSheet);
     els.form.addEventListener("submit", saveExpense);
@@ -853,6 +973,7 @@
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         if (!els.lightbox.hidden) closeLightbox();
+        else if (state.calc.open) closeCalculator();
         else if (state.sheet.open) closeSheet();
       }
     });
