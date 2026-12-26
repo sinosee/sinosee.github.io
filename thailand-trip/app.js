@@ -27,6 +27,7 @@
       category: "food",
       payment: "cash",
       photos: [],
+      isShared: false,
     },
     lightbox: null,
     calc: {
@@ -315,16 +316,57 @@
     return { thb: entered, hkd: thbToHkd(entered) };
   }
 
+  function roundMoney(n) {
+    return Math.round(Number(n || 0) * 100) / 100;
+  }
+
+  function isSharedExpense(row) {
+    return Boolean(row && row.isShared);
+  }
+
+  function originalAmounts(row) {
+    if (isSharedExpense(row)) {
+      const divisor = Number(row.splitDivisor) > 0 ? Number(row.splitDivisor) : 2;
+      return {
+        thb: Number(row.originalAmountTHB) > 0 ? Number(row.originalAmountTHB) : Number(row.amountTHB || 0) * divisor,
+        hkd: Number(row.originalAmountHKD) > 0 ? Number(row.originalAmountHKD) : Number(row.amountHKD || 0) * divisor,
+      };
+    }
+    return { thb: Number(row.amountTHB || 0), hkd: Number(row.amountHKD || 0) };
+  }
+
+  function shareAmounts() {
+    const full = convertedAmounts();
+    const divisor = state.sheet.isShared ? 2 : 1;
+    return {
+      fullTHB: full.thb,
+      fullHKD: full.hkd,
+      thb: full.thb / divisor,
+      hkd: full.hkd / divisor,
+    };
+  }
+
   function updateConvertHint() {
-    const { thb, hkd } = convertedAmounts();
-    if (state.sheet.currency === "HKD") {
-      els.convertHint.textContent = "約 " + formatTHB(thb);
+    const share = shareAmounts();
+    if (state.sheet.isShared) {
+      els.convertHint.innerHTML =
+        "<span>全單 " +
+        formatTHB(share.fullTHB) +
+        "</span><span>你嗰份 " +
+        formatTHB(share.thb) +
+        " · 約 " +
+        formatHKD(share.hkd) +
+        "</span>";
+    } else if (state.sheet.currency === "HKD") {
+      els.convertHint.textContent = "約 " + formatTHB(share.fullTHB);
     } else {
-      els.convertHint.textContent = "約 " + formatHKD(hkd);
+      els.convertHint.textContent = "約 " + formatHKD(share.fullHKD);
     }
     document.querySelectorAll(".currency-btn").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.currency === state.sheet.currency);
     });
+    const sharedInput = document.getElementById("shared-input");
+    if (sharedInput) sharedInput.checked = Boolean(state.sheet.isShared);
   }
 
   function renderPreviews() {
@@ -377,16 +419,19 @@
                         })
                         .join("")}</div>`
                     : "";
+                const shared = isSharedExpense(row);
+                const original = originalAmounts(row);
                 return `<div class="expense-card" data-edit="${row.id}" role="button" tabindex="0">
                   ${thumb}
                   <div class="expense-copy">
                     <h3>${escapeHtml(expenseTitle(row))}</h3>
-                    <p>${escapeHtml(formatShortDate(row.datetime))} · ${escapeHtml(paymentOf(row.payment).label)}</p>
+                    <p>${escapeHtml(formatShortDate(row.datetime))} · ${escapeHtml(paymentOf(row.payment).label)}${shared ? ' <span class="share-badge">公數 ÷2</span>' : ""}</p>
                     ${minis}
                   </div>
                   <div class="expense-amt">
                     <strong>${formatTHB(row.amountTHB)}</strong>
                     <span>${formatHKD(row.amountHKD)}</span>
+                    ${shared ? `<span class="orig-amt">原價 ${formatTHB(original.thb)}</span>` : ""}
                   </div>
                 </div>`;
               })
@@ -545,10 +590,11 @@
     state.sheet.category = expense ? expense.category : "food";
     state.sheet.payment = expense ? expense.payment : "cash";
     state.sheet.photos = expense ? (expense.photos || []).map((p) => ({ ...p })) : [];
+    state.sheet.isShared = expense ? isSharedExpense(expense) : false;
     els.sheetTitle.textContent = expense ? "編輯記帳" : "新增記帳";
     els.saveBtn.textContent = expense ? "儲存修改" : "儲存記帳";
     els.deleteBtn.hidden = !expense;
-    if (expense) els.amount.value = String(expense.amountTHB);
+    if (expense) els.amount.value = String(originalAmounts(expense).thb);
     else if (prefill && Number(prefill.amount) > 0) els.amount.value = String(prefill.amount);
     else els.amount.value = "";
     els.datetime.value = toDatetimeLocal(expense ? expense.datetime : new Date());
@@ -566,6 +612,7 @@
   function closeSheet() {
     state.sheet.open = false;
     state.sheet.photos = [];
+    state.sheet.isShared = false;
     els.sheet.hidden = true;
     els.backdrop.hidden = true;
     document.body.classList.remove("sheet-open");
@@ -590,8 +637,8 @@
 
   async function saveExpense(event) {
     event.preventDefault();
-    const { thb, hkd } = convertedAmounts();
-    if (!(thb > 0)) {
+    const share = shareAmounts();
+    if (!(share.fullTHB > 0)) {
       showToast("請先輸入金額");
       els.amount.focus();
       return;
@@ -603,8 +650,12 @@
       note: els.note.value.trim(),
       category: state.sheet.category,
       payment: state.sheet.payment,
-      amountTHB: Math.round(thb * 100) / 100,
-      amountHKD: Math.round(hkd * 100) / 100,
+      amountTHB: roundMoney(share.thb),
+      amountHKD: roundMoney(share.hkd),
+      isShared: Boolean(state.sheet.isShared),
+      splitDivisor: state.sheet.isShared ? 2 : 1,
+      originalAmountTHB: roundMoney(share.fullTHB),
+      originalAmountHKD: roundMoney(share.fullHKD),
       rate: rate(),
       datetime: parseLocalInput(els.datetime.value).toISOString(),
       photos: state.sheet.photos.map((photo) => ({
@@ -646,7 +697,9 @@
     state.lightbox = { expenseId, photoIndex };
     els.lightboxImage.src = blobUrl(blob);
     els.lightboxTitle.textContent = expenseTitle(expense);
-    els.lightboxAmount.textContent = formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD);
+    els.lightboxAmount.textContent = isSharedExpense(expense)
+      ? formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD) + " · 公數 ÷2 · 原價 " + formatTHB(originalAmounts(expense).thb)
+      : formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD);
     els.lightboxDate.textContent = formatLongDate(expense.datetime);
     els.lightboxNote.textContent = expense.note || "冇備註";
     els.lightbox.hidden = false;
@@ -678,7 +731,7 @@
   }
 
   function exportCsv() {
-    const header = ["日期時間", "標題", "分類", "付款方式", "泰銖", "港紙", "匯率", "備註", "相片數量"];
+    const header = ["日期時間", "標題", "分類", "付款方式", "泰銖", "港紙", "公數", "原價泰銖", "匯率", "備註", "相片數量"];
     const lines = [header.join(",")];
     state.expenses
       .slice()
@@ -692,6 +745,8 @@
             paymentOf(row.payment).label,
             row.amountTHB,
             row.amountHKD,
+            isSharedExpense(row) ? "公數 ÷2" : "",
+            isSharedExpense(row) ? originalAmounts(row).thb : row.amountTHB,
             row.rate,
             row.note || "",
             (row.photos || []).length,
@@ -888,6 +943,10 @@
     els.form.addEventListener("submit", saveExpense);
     els.deleteBtn.addEventListener("click", deleteCurrent);
     els.amount.addEventListener("input", updateConvertHint);
+    document.getElementById("shared-input").addEventListener("change", (event) => {
+      state.sheet.isShared = Boolean(event.target.checked);
+      updateConvertHint();
+    });
     document.querySelectorAll(".currency-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const next = btn.dataset.currency;
