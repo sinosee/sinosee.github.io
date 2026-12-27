@@ -9,10 +9,11 @@
     { id: "other", label: "其他", emoji: "✨" },
   ];
   const PAYMENTS = [
-    { id: "cash", label: "現金" },
-    { id: "card", label: "信用卡" },
-    { id: "ewallet", label: "電子支付" },
+    { id: "cash", label: "現金", emoji: "💵" },
+    { id: "card", label: "信用卡", emoji: "💳" },
+    { id: "ewallet", label: "電子支付", emoji: "📱" },
   ];
+  const LAST_PAYMENT_KEY = "thailand-trip-last-payment";
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 
   const state = {
@@ -50,6 +51,7 @@
     convertHint: document.getElementById("convert-hint"),
     categoryChips: document.getElementById("category-chips"),
     paymentChips: document.getElementById("payment-chips"),
+    paymentHint: document.getElementById("payment-hint"),
     datetime: document.getElementById("datetime-input"),
     title: document.getElementById("title-input"),
     note: document.getElementById("note-input"),
@@ -125,8 +127,45 @@
     return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
   }
 
+  function knownPayment(id) {
+    return PAYMENTS.find((p) => p.id === id) || null;
+  }
+
   function paymentOf(id) {
-    return PAYMENTS.find((p) => p.id === id) || PAYMENTS[0];
+    return knownPayment(id) || { id: "", label: "未揀", emoji: "❔" };
+  }
+
+  function lastUsedPayment() {
+    try {
+      const saved = localStorage.getItem(LAST_PAYMENT_KEY);
+      return knownPayment(saved) ? saved : "cash";
+    } catch (err) {
+      return "cash";
+    }
+  }
+
+  function rememberPayment(id) {
+    if (!knownPayment(id)) return;
+    try {
+      localStorage.setItem(LAST_PAYMENT_KEY, id);
+    } catch (err) {
+      /* ignore quota / private mode */
+    }
+  }
+
+  function paymentTotals(list) {
+    const buckets = {
+      cash: { thb: 0, hkd: 0 },
+      card: { thb: 0, hkd: 0 },
+      ewallet: { thb: 0, hkd: 0 },
+      unset: { thb: 0, hkd: 0 },
+    };
+    list.forEach((row) => {
+      const key = knownPayment(row.payment) ? row.payment : "unset";
+      buckets[key].thb += Number(row.amountTHB || 0);
+      buckets[key].hkd += Number(row.amountHKD || 0);
+    });
+    return buckets;
   }
 
   function parseLocalInput(value) {
@@ -298,8 +337,9 @@
     ).join("");
     els.paymentChips.innerHTML = PAYMENTS.map(
       (p) =>
-        `<button type="button" class="chip${state.sheet.payment === p.id ? " is-active" : ""}" data-payment="${p.id}">${p.label}</button>`
+        `<button type="button" class="chip${state.sheet.payment === p.id ? " is-active" : ""}" data-payment="${p.id}"><span class="pay-emoji" aria-hidden="true">${p.emoji}</span>${p.label}</button>`
     ).join("");
+    if (els.paymentHint) els.paymentHint.hidden = Boolean(knownPayment(state.sheet.payment));
   }
 
   function currentEnteredAmount() {
@@ -383,6 +423,7 @@
     const all = totals(state.expenses);
     const todayRows = state.expenses.filter((row) => dayKey(row.datetime) === todayKey());
     const today = totals(todayRows);
+    const paySums = paymentTotals(state.expenses);
     const groups = [];
     const map = new Map();
     state.expenses.forEach((row) => {
@@ -421,11 +462,13 @@
                     : "";
                 const shared = isSharedExpense(row);
                 const original = originalAmounts(row);
+                const pay = paymentOf(row.payment);
+                const payBadge = `<span class="pay-badge${knownPayment(row.payment) ? "" : " is-unset"}">${pay.emoji} ${escapeHtml(pay.label)}</span>`;
                 return `<div class="expense-card" data-edit="${row.id}" role="button" tabindex="0">
                   ${thumb}
                   <div class="expense-copy">
                     <h3>${escapeHtml(expenseTitle(row))}</h3>
-                    <p>${escapeHtml(formatShortDate(row.datetime))} · ${escapeHtml(paymentOf(row.payment).label)}${shared ? ' <span class="share-badge">公數 ÷2</span>' : ""}</p>
+                    <p>${escapeHtml(formatShortDate(row.datetime))} ${payBadge}${shared ? ' <span class="share-badge">公數 ÷2</span>' : ""}</p>
                     ${minis}
                   </div>
                   <div class="expense-amt">
@@ -449,6 +492,17 @@
         <p class="summary-label">總使費</p>
         <p class="summary-thb">${formatTHB(all.thb)}</p>
         <p class="summary-hkd">約 ${formatHKD(all.hkd)}</p>
+        <div class="summary-pay" aria-label="付款方法小計">
+          ${PAYMENTS.map((pay) => {
+            const sum = paySums[pay.id];
+            return `<div class="summary-pay-tile"><span>${pay.emoji} ${pay.label}</span><strong>${formatTHB(sum.thb)}</strong><em>≈${formatHKD(sum.hkd)}</em></div>`;
+          }).join("")}
+        </div>
+        ${
+          paySums.unset.thb > 0
+            ? `<p class="summary-unassigned"><strong>未揀付款方法 ${formatTHB(paySums.unset.thb)}</strong><small>撳入記帳就可以補揀現金、信用卡或電子支付。</small></p>`
+            : ""
+        }
         <div class="summary-pills">
           <div class="summary-pill"><span>今日使費</span><strong>${formatTHB(today.thb)}</strong></div>
           <div class="summary-pill"><span>1 港紙兌泰銖</span><strong>${money(rate(), 2)}</strong></div>
@@ -588,7 +642,7 @@
     state.sheet.editingId = expense ? expense.id : null;
     state.sheet.currency = expense ? "THB" : prefill && prefill.currency === "HKD" ? "HKD" : "THB";
     state.sheet.category = expense ? expense.category : "food";
-    state.sheet.payment = expense ? expense.payment : "cash";
+    state.sheet.payment = expense ? (knownPayment(expense.payment) ? expense.payment : "") : lastUsedPayment();
     state.sheet.photos = expense ? (expense.photos || []).map((p) => ({ ...p })) : [];
     state.sheet.isShared = expense ? isSharedExpense(expense) : false;
     els.sheetTitle.textContent = expense ? "編輯記帳" : "新增記帳";
@@ -649,7 +703,7 @@
       title: els.title.value.trim(),
       note: els.note.value.trim(),
       category: state.sheet.category,
-      payment: state.sheet.payment,
+      payment: knownPayment(state.sheet.payment) ? state.sheet.payment : existing ? "" : lastUsedPayment(),
       amountTHB: roundMoney(share.thb),
       amountHKD: roundMoney(share.hkd),
       isShared: Boolean(state.sheet.isShared),
@@ -670,6 +724,7 @@
     };
     try {
       await TripDB.saveExpense(record);
+      rememberPayment(record.payment);
       closeSheet();
       await reload();
       showToast(existing ? "已更新記帳" : "已新增記帳");
@@ -697,9 +752,11 @@
     state.lightbox = { expenseId, photoIndex };
     els.lightboxImage.src = blobUrl(blob);
     els.lightboxTitle.textContent = expenseTitle(expense);
+    const pay = paymentOf(expense.payment);
+    const payText = pay.emoji + " " + pay.label;
     els.lightboxAmount.textContent = isSharedExpense(expense)
-      ? formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD) + " · 公數 ÷2 · 原價 " + formatTHB(originalAmounts(expense).thb)
-      : formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD);
+      ? formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD) + " · " + payText + " · 公數 ÷2 · 原價 " + formatTHB(originalAmounts(expense).thb)
+      : formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD) + " · " + payText;
     els.lightboxDate.textContent = formatLongDate(expense.datetime);
     els.lightboxNote.textContent = expense.note || "冇備註";
     els.lightbox.hidden = false;
@@ -742,7 +799,7 @@
             formatLongDate(row.datetime),
             expenseTitle(row),
             categoryOf(row.category).label,
-            paymentOf(row.payment).label,
+            knownPayment(row.payment) ? paymentOf(row.payment).label : "未揀付款方法",
             row.amountTHB,
             row.amountHKD,
             isSharedExpense(row) ? "公數 ÷2" : "",
@@ -818,7 +875,9 @@
           blob: photo.dataUrl ? await dataUrlToBlob(photo.dataUrl) : photo.blob,
         });
       }
-      expenses.push({ ...row, photos });
+      const imported = { ...row, photos };
+      if (!knownPayment(imported.payment)) imported.payment = "";
+      expenses.push(imported);
     }
     await TripDB.replaceAll(expenses, payload.settings || {});
     await reload();
