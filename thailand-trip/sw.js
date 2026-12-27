@@ -1,10 +1,11 @@
-const CACHE = "thailand-trip-v5";
+const CACHE = "thailand-trip-v6";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./calc.js",
+  "./share.js",
   "./db.js",
   "./manifest.webmanifest",
   "./assets/mascot.png",

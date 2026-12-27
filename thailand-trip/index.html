@@ -171,6 +171,25 @@
     <button type="button" class="btn-primary" id="calc-apply" hidden>套用金額</button>
   </section>
 
+  <div class="share-backdrop" id="share-backdrop" hidden></div>
+  <section class="share-sheet" id="share-sheet" hidden aria-modal="true" role="dialog" aria-labelledby="share-title">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="share-head">
+      <h2 id="share-title">分享旅程使費</h2>
+      <button type="button" class="calc-close" id="share-close" aria-label="關閉分享">×</button>
+    </div>
+    <div class="share-size" role="group" aria-label="圖片尺寸">
+      <button type="button" class="chip is-active" data-share-size="story">直式 9:16</button>
+      <button type="button" class="chip" data-share-size="square">方形 1:1</button>
+    </div>
+    <div class="share-preview-wrap">
+      <img id="share-preview" alt="旅程使費分享圖">
+    </div>
+    <p class="share-hint">長按圖片可以儲存到相簿。分享會打開 iPhone 分享選單，可以揀 WhatsApp、IG 或儲存圖片。</p>
+    <button type="button" class="btn-primary" id="share-native">分享</button>
+    <button type="button" class="btn-soft" id="share-save">儲存圖片</button>
+  </section>
+
   <div class="lightbox" id="lightbox" hidden>
     <button type="button" class="lightbox-close" id="lightbox-close" aria-label="關閉相片">×</button>
     <img id="lightbox-image" alt="">
@@ -197,6 +216,7 @@
 
   <script src="./db.js"></script>
   <script src="./calc.js"></script>
+  <script src="./share.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
