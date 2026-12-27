@@ -122,7 +122,19 @@ img { max-width: 100%; display: block; }
   top: 18px;
   background: rgba(255, 255, 255, 0.1);
 }
-.summary-label { margin: 0; font-size: 14px; opacity: 0.92; }
+.summary-share {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-size: 14px;
+}
+.summary-label { margin: 0; font-size: 14px; opacity: 0.92; padding-right: 72px; }
 .summary-thb {
   margin: 6px 0 0;
   font-family: Nunito, Huninn, sans-serif;
@@ -628,15 +640,71 @@ img { max-width: 100%; display: block; }
   color: #fff;
 }
 .lightbox[hidden], .sheet[hidden], .sheet-backdrop[hidden], .toast[hidden], .modal-backdrop[hidden],
-.calc-sheet[hidden], .calc-backdrop[hidden] {
+.calc-sheet[hidden], .calc-backdrop[hidden], .share-sheet[hidden], .share-backdrop[hidden] {
   display: none !important;
 }
 body.sheet-open .fab,
 body.lightbox-open .fab,
 body.calc-open .fab,
-body.lightbox-open .tabbar {
+body.share-open .fab,
+body.lightbox-open .tabbar,
+body.share-open .tabbar {
   display: none !important;
 }
+.share-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(74, 44, 26, 0.32);
+  z-index: 58;
+}
+.share-sheet {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  width: min(430px, 100%);
+  max-height: min(94dvh, 900px);
+  overflow: auto;
+  background: #fffaf3;
+  border-radius: 28px 28px 0 0;
+  padding: 10px 16px calc(18px + var(--safe-bottom));
+  z-index: 60;
+  box-shadow: 0 -12px 30px rgba(120, 70, 20, 0.16);
+}
+.share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.share-head h2 { margin: 0; font-size: 24px; }
+.share-size {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.share-preview-wrap {
+  background: #f6e2c4;
+  border-radius: 20px;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+.share-preview-wrap img {
+  width: 100%;
+  max-height: 52dvh;
+  object-fit: contain;
+  border-radius: 14px;
+  background: #f0a03a;
+}
+.share-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.share-sheet .btn-primary,
+.share-sheet .btn-soft { margin-top: 8px; }
 
 .calc-backdrop {
   position: fixed;

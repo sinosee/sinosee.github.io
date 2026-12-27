@@ -37,6 +37,12 @@
       currency: "THB",
       engine: null,
     },
+    share: {
+      open: false,
+      size: "story",
+      blob: null,
+      url: "",
+    },
   };
 
   const els = {
@@ -81,6 +87,9 @@
     calcCurrencyLabel: document.getElementById("calc-currency-label"),
     calcDirectLog: document.getElementById("calc-direct-log"),
     calcApply: document.getElementById("calc-apply"),
+    shareSheet: document.getElementById("share-sheet"),
+    shareBackdrop: document.getElementById("share-backdrop"),
+    sharePreview: document.getElementById("share-preview"),
   };
 
   function uid() {
@@ -489,6 +498,7 @@
 
     els.main.innerHTML = `
       <section class="summary-card">
+        <button type="button" class="summary-share" id="btn-share-summary">分享</button>
         <p class="summary-label">總使費</p>
         <p class="summary-thb">${formatTHB(all.thb)}</p>
         <p class="summary-hkd">約 ${formatHKD(all.hkd)}</p>
@@ -536,6 +546,7 @@
 
     els.main.innerHTML = `
       <section class="summary-card">
+        <button type="button" class="summary-share" id="btn-share-stats">分享</button>
         <p class="summary-label">旅程總使費</p>
         <p class="summary-thb">${formatTHB(all.thb)}</p>
         <p class="summary-hkd">約 ${formatHKD(all.hkd)}</p>
@@ -597,6 +608,11 @@
         <h2>預算</h2>
         <label><span>全程預算（港紙）</span><input id="budget-input" type="number" min="0" step="1" value="${escapeHtml(state.settings.budgetHKD || "")}" placeholder="例如 3000"></label>
         <button type="button" class="btn-primary" id="save-budget">儲存預算</button>
+      </section>
+      <section class="settings-card">
+        <h2>分享</h2>
+        <p class="hint">產生一張泰國風使費圖，可以分享俾朋友，或者長按儲存到相簿。</p>
+        <button type="button" class="btn-primary" id="share-from-settings">分享旅程使費</button>
       </section>
       <section class="settings-card">
         <h2>備份</h2>
@@ -884,6 +900,144 @@
     showToast("已匯入備份");
   }
 
+  function formatShareDay(iso) {
+    const d = new Date(iso);
+    return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  }
+
+  function inclusiveDayCount(firstIso, lastIso) {
+    const a = new Date(dayKey(firstIso) + "T00:00:00");
+    const b = new Date(dayKey(lastIso) + "T00:00:00");
+    return Math.max(1, Math.round((b - a) / 86400000) + 1);
+  }
+
+  function buildShareData() {
+    const rows = state.expenses.slice().sort((a, b) => String(a.datetime).localeCompare(String(b.datetime)));
+    const all = totals(state.expenses);
+    const paySums = paymentTotals(state.expenses);
+    const first = rows[0];
+    const last = rows[rows.length - 1];
+    const days = first && last ? inclusiveDayCount(first.datetime, last.datetime) : 1;
+    const categories = CATEGORIES.map((cat) => {
+      const sum = totals(state.expenses.filter((row) => row.category === cat.id));
+      return {
+        ...cat,
+        thbValue: sum.thb,
+        thb: formatTHB(sum.thb),
+        pct: all.thb > 0 ? Math.round((sum.thb / all.thb) * 100) + "%" : "0%",
+        color: (TripShare.CAT_COLORS && TripShare.CAT_COLORS[cat.id]) || "#e8b56a",
+      };
+    })
+      .filter((row) => row.thbValue > 0)
+      .sort((a, b) => b.thbValue - a.thbValue);
+    const top = state.expenses
+      .slice()
+      .sort((a, b) => Number(b.amountTHB || 0) - Number(a.amountTHB || 0))
+      .slice(0, 3)
+      .map((row) => ({
+        title: expenseTitle(row),
+        thb: formatTHB(row.amountTHB),
+      }));
+    return {
+      title: "泰國旅行記帳",
+      dateRange: first && last ? formatShareDay(first.datetime) + " – " + formatShareDay(last.datetime) : "未有日期",
+      totalTHB: formatTHB(all.thb),
+      totalHKD: formatHKD(all.hkd),
+      payments: PAYMENTS.map((pay) => ({
+        label: pay.label,
+        emoji: pay.emoji,
+        thb: formatTHB(paySums[pay.id].thb),
+        hkd: formatHKD(paySums[pay.id].hkd),
+      })),
+      unsetTHB: paySums.unset.thb > 0 ? formatTHB(paySums.unset.thb) : "",
+      categories: categories.length ? categories : [{ label: "未有分類", emoji: "✨", thb: formatTHB(0), pct: "0%", color: "#e8b56a", thbValue: 0 }],
+      countLabel: state.expenses.length + " 筆",
+      dailyAvgTHB: formatTHB(all.thb / days),
+      top: top.length ? top : [{ title: "未有記帳", thb: formatTHB(0) }],
+      mascotUrl: "./assets/mascot.png",
+    };
+  }
+
+  function revokeShareUrl() {
+    if (state.share.url) URL.revokeObjectURL(state.share.url);
+    state.share.url = "";
+    state.share.blob = null;
+  }
+
+  async function renderSharePreview() {
+    const data = buildShareData();
+    const rendered = await TripShare.renderShareCard(data, state.share.size);
+    revokeShareUrl();
+    state.share.blob = rendered.blob;
+    state.share.url = URL.createObjectURL(rendered.blob);
+    els.sharePreview.src = state.share.url;
+    document.querySelectorAll("[data-share-size]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.shareSize === state.share.size);
+    });
+  }
+
+  async function openShareSheet() {
+    if (!state.expenses.length) {
+      showToast("未有記帳可以分享");
+      return;
+    }
+    state.share.open = true;
+    state.share.size = "story";
+    els.shareSheet.hidden = false;
+    els.shareBackdrop.hidden = false;
+    document.body.classList.add("share-open");
+    try {
+      await renderSharePreview();
+    } catch (err) {
+      showToast(err.message || "未能產生分享圖片");
+    }
+  }
+
+  function closeShareSheet() {
+    state.share.open = false;
+    els.shareSheet.hidden = true;
+    els.shareBackdrop.hidden = true;
+    document.body.classList.remove("share-open");
+    els.sharePreview.removeAttribute("src");
+    revokeShareUrl();
+  }
+
+  function shareFileName() {
+    return state.share.size === "square" ? "thailand-trip-summary-square.png" : "thailand-trip-summary-story.png";
+  }
+
+  async function shareNative() {
+    if (!state.share.blob) {
+      showToast("分享圖未準備好");
+      return;
+    }
+    const file = new File([state.share.blob], shareFileName(), { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      try {
+        await navigator.share({ files: [file], title: "泰國旅行記帳" });
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        showToast("未能打開分享選單，可以長按圖片儲存");
+      }
+      return;
+    }
+    showToast("呢部裝置未支援直接分享，請長按圖片儲存到相簿");
+  }
+
+  function saveShareImage() {
+    if (!state.share.blob || !state.share.url) {
+      showToast("分享圖未準備好");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = state.share.url;
+    a.download = shareFileName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast("如果未自動下載，請長按圖片儲存到相簿");
+  }
+
   function calcAmount() {
     const value = TripCalc.currentValue(state.calc.engine);
     return value === null ? null : value;
@@ -1073,6 +1227,9 @@
       if (event.target.id === "export-csv") exportCsv();
       if (event.target.id === "export-json") exportJson();
       if (event.target.id === "import-json") document.getElementById("import-file").click();
+      if (event.target.id === "btn-share-summary" || event.target.id === "btn-share-stats" || event.target.id === "share-from-settings") {
+        openShareSheet();
+      }
     });
     els.main.addEventListener("change", async (event) => {
       if (event.target.id === "import-file" && event.target.files[0]) {
@@ -1084,6 +1241,21 @@
         event.target.value = "";
       }
     });
+    document.getElementById("share-close").addEventListener("click", closeShareSheet);
+    els.shareBackdrop.addEventListener("click", closeShareSheet);
+    document.querySelectorAll("[data-share-size]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (state.share.size === btn.dataset.shareSize) return;
+        state.share.size = btn.dataset.shareSize;
+        try {
+          await renderSharePreview();
+        } catch (err) {
+          showToast(err.message || "未能產生分享圖片");
+        }
+      });
+    });
+    document.getElementById("share-native").addEventListener("click", shareNative);
+    document.getElementById("share-save").addEventListener("click", saveShareImage);
     document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
     els.lightbox.addEventListener("click", (event) => {
       if (event.target === els.lightbox) closeLightbox();
@@ -1091,6 +1263,7 @@
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         if (!els.lightbox.hidden) closeLightbox();
+        else if (state.share.open) closeShareSheet();
         else if (state.calc.open) closeCalculator();
         else if (state.sheet.open) closeSheet();
       }
