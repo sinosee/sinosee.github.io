@@ -116,8 +116,8 @@
       <div class="field">
         <span>相片</span>
         <div class="photo-actions">
-          <button type="button" class="photo-btn photo-btn-camera" id="btn-camera">即刻影相</button>
-          <button type="button" class="photo-btn photo-btn-library" id="btn-library">揀相簿相</button>
+          <button type="button" class="photo-btn photo-btn-camera" id="btn-camera">📸 影相</button>
+          <button type="button" class="photo-btn photo-btn-library" id="btn-library">🖼️ 相簿</button>
         </div>
         <input id="camera-input" class="sr-only" type="file" accept="image/*" capture="environment">
         <input id="library-input" class="sr-only" type="file" accept="image/*" multiple>
@@ -193,12 +193,20 @@
   <div class="lightbox" id="lightbox" hidden>
     <button type="button" class="lightbox-close" id="lightbox-close" aria-label="關閉相片">×</button>
     <img id="lightbox-image" alt="">
+    <button type="button" class="lightbox-save" id="lightbox-save">存入相簿</button>
+    <p class="lightbox-source" id="lightbox-source"></p>
     <div class="lightbox-meta">
       <h3 id="lightbox-title"></h3>
       <p id="lightbox-amount"></p>
       <p id="lightbox-date"></p>
       <p id="lightbox-note"></p>
     </div>
+  </div>
+
+  <div class="album-fallback" id="album-fallback" hidden>
+    <button type="button" class="lightbox-close" id="album-fallback-close" aria-label="關閉相片">×</button>
+    <img id="album-fallback-image" alt="">
+    <p>長按圖片可以儲存到相簿</p>
   </div>
 
   <div class="toast" id="toast" hidden></div>
