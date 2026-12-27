@@ -31,6 +31,7 @@
       isShared: false,
     },
     lightbox: null,
+    lightboxUrl: "",
     calc: {
       open: false,
       mode: "standalone",
@@ -256,9 +257,8 @@
     );
   }
 
-  function revokeUrls() {
-    state.objectUrls.forEach((url) => URL.revokeObjectURL(url));
-    state.objectUrls = [];
+  function revokeUrls(urls) {
+    (urls || []).forEach((url) => URL.revokeObjectURL(url));
   }
 
   function blobUrl(blob) {
@@ -267,10 +267,107 @@
     return url;
   }
 
-  function photoBlob(photo) {
-    if (!photo) return null;
-    if (photo.blob instanceof Blob) return photo.blob;
+  function photoBytes(photo) {
+    if (!photo || photo.bytes == null) return null;
+    if (photo.bytes instanceof ArrayBuffer) return photo.bytes.byteLength ? photo.bytes : null;
+    if (ArrayBuffer.isView(photo.bytes) && photo.bytes.byteLength) {
+      return photo.bytes.buffer.slice(photo.bytes.byteOffset, photo.bytes.byteOffset + photo.bytes.byteLength);
+    }
     return null;
+  }
+
+  function photoBlob(photo) {
+    if (!photo || photo.broken) return null;
+    const bytes = photoBytes(photo);
+    if (bytes) return new Blob([bytes], { type: photo.mime || "image/jpeg" });
+    if (photo.blob instanceof Blob && photo.blob.size > 0) return photo.blob;
+    return null;
+  }
+
+  function photoIsBroken(photo) {
+    return Boolean(photo) && !photoBlob(photo);
+  }
+
+  async function materializePhoto(photo) {
+    const stored = {
+      id: (photo && photo.id) || uid(),
+      mime: (photo && photo.mime) || (photo && photo.blob && photo.blob.type) || "image/jpeg",
+      width: (photo && photo.width) || 0,
+      height: (photo && photo.height) || 0,
+    };
+    if (photo && (photo.source === "camera" || photo.source === "library")) stored.source = photo.source;
+    if (photo && photo.savedToPhotos) stored.savedToPhotos = true;
+    const existing = photoBytes(photo);
+    if (existing) {
+      stored.bytes = existing.slice(0);
+      return stored;
+    }
+    const blob = photo && photo.blob instanceof Blob ? photo.blob : null;
+    if (blob) {
+      try {
+        const buf = await blob.arrayBuffer();
+        if (buf && buf.byteLength > 0) {
+          stored.bytes = buf;
+          stored.mime = stored.mime || blob.type || "image/jpeg";
+          return stored;
+        }
+      } catch (err) {
+        /* WebKit can throw when an IndexedDB Blob has gone stale */
+      }
+    }
+    stored.broken = true;
+    return stored;
+  }
+
+  async function materializePhotos(photos) {
+    const out = [];
+    for (const photo of photos || []) out.push(await materializePhoto(photo));
+    return out;
+  }
+
+  async function migrateExpensePhotos(rows) {
+    const next = [];
+    for (const row of rows || []) {
+      const photos = row.photos || [];
+      if (!photos.length) {
+        next.push(row);
+        continue;
+      }
+      let changed = false;
+      const stored = [];
+      for (const photo of photos) {
+        if (photoBytes(photo) && !(photo.blob instanceof Blob)) {
+          stored.push(photo);
+          continue;
+        }
+        stored.push(await materializePhoto(photo));
+        changed = true;
+      }
+      if (changed) {
+        const updated = { ...row, photos: stored };
+        await TripDB.saveExpense(updated);
+        next.push(updated);
+      } else {
+        next.push(row);
+      }
+    }
+    return next;
+  }
+
+  function brokenPhotoHtml(className) {
+    return `<div class="${className} photo-broken">相片搓唔到，可以重新加返</div>`;
+  }
+
+  function photoSourceLabel(photo) {
+    if (photo && photo.source === "camera") return "📸 App 影";
+    if (photo && photo.source === "library") return "🖼️ 相簿";
+    return "未知";
+  }
+
+  function photoBadgeHtml(photo) {
+    const unknown = !photo || (photo.source !== "camera" && photo.source !== "library");
+    const saved = photo && photo.source === "camera" && photo.savedToPhotos ? `<span class="photo-saved">已存相簿</span>` : "";
+    return `<span class="photo-source${unknown ? " is-unknown" : ""}">${photoSourceLabel(photo)}</span>${saved}`;
   }
 
   function showToast(message) {
@@ -313,7 +410,8 @@
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob((out) => (out ? resolve(out) : reject(new Error("相片壓縮失敗"))), "image/jpeg", 0.75);
     });
-    return { id: uid(), blob, mime: "image/jpeg", width, height };
+    const bytes = await blob.arrayBuffer();
+    return { id: uid(), bytes, mime: "image/jpeg", width, height, originalFile: file };
   }
 
   function loadBitmap(file) {
@@ -422,8 +520,13 @@
     els.previews.innerHTML = state.sheet.photos
       .map((photo, index) => {
         const blob = photoBlob(photo);
-        const src = blob ? blobUrl(photo.blob) : photo.previewUrl || "";
-        return `<div class="preview"><img src="${src}" alt="相片 ${index + 1}"><button type="button" data-remove-photo="${index}" aria-label="移除相片">×</button></div>`;
+        const media = blob
+          ? `<img src="${blobUrl(blob)}" alt="相片 ${index + 1}">`
+          : brokenPhotoHtml("preview-broken");
+        const saveBtn = blob
+          ? `<button type="button" class="preview-save" data-save-photo="${index}">存入相簿</button>`
+          : "";
+        return `<div class="preview">${media}<div class="photo-badges">${photoBadgeHtml(photo)}</div><button type="button" class="preview-remove" data-remove-photo="${index}" aria-label="移除相片">×</button>${saveBtn}</div>`;
       })
       .join("");
   }
@@ -453,10 +556,13 @@
               .map((row) => {
                 const cat = categoryOf(row.category);
                 const photos = row.photos || [];
-                const first = photos[0] ? photoBlob(photos[0]) : null;
+                const firstPhoto = photos[0] || null;
+                const first = firstPhoto ? photoBlob(firstPhoto) : null;
                 const thumb = first
                   ? `<img class="thumb" src="${blobUrl(first)}" alt="" data-photo-expense="${row.id}" data-photo-index="0">`
-                  : `<div class="thumb-fallback" aria-hidden="true">${cat.emoji}</div>`;
+                  : firstPhoto
+                    ? brokenPhotoHtml("thumb")
+                    : `<div class="thumb-fallback" aria-hidden="true">${cat.emoji}</div>`;
                 const minis =
                   photos.length > 1
                     ? `<div class="mini-thumbs">${photos
@@ -465,7 +571,7 @@
                           const blob = photoBlob(p);
                           return blob
                             ? `<img src="${blobUrl(blob)}" alt="" data-photo-expense="${row.id}" data-photo-index="${i}">`
-                            : "";
+                            : `<span class="mini-broken" aria-hidden="true">!</span>`;
                         })
                         .join("")}</div>`
                     : "";
@@ -585,8 +691,8 @@
           .map((item) => {
             const blob = photoBlob(item.photo);
             return blob
-              ? `<button type="button" data-photo-expense="${item.expense.id}" data-photo-index="${item.index}"><img src="${blobUrl(blob)}" alt="${escapeHtml(expenseTitle(item.expense))}"></button>`
-              : "";
+              ? `<button type="button" data-photo-expense="${item.expense.id}" data-photo-index="${item.index}"><img src="${blobUrl(blob)}" alt="${escapeHtml(expenseTitle(item.expense))}"><span class="photo-badges">${photoBadgeHtml(item.photo)}</span></button>`
+              : `<button type="button" class="photo-broken-tile" data-edit="${item.expense.id}">${brokenPhotoHtml("photo-broken-fill")}<span class="photo-badges">${photoBadgeHtml(item.photo)}</span></button>`;
           })
           .join("")}</div>`
       : `<div class="empty">未有相片。新增記帳時可以即刻影相或揀相簿相。</div>`;
@@ -632,7 +738,8 @@
   }
 
   function render() {
-    revokeUrls();
+    const staleUrls = state.objectUrls;
+    state.objectUrls = [];
     els.app.dataset.tab = state.tab;
     document.querySelectorAll(".tab").forEach((tab) => {
       const active = tab.dataset.tab === state.tab;
@@ -645,11 +752,12 @@
     else if (state.tab === "photos") renderPhotos();
     else renderSettings();
     if (state.sheet.open) renderPreviews();
+    revokeUrls(staleUrls);
   }
 
   async function reload() {
     state.settings = await TripDB.getSettings();
-    state.expenses = await TripDB.listExpenses();
+    state.expenses = await migrateExpensePhotos(await TripDB.listExpenses());
     render();
   }
 
@@ -690,16 +798,112 @@
     els.libraryInput.value = "";
   }
 
-  async function addFiles(fileList) {
+  function albumTipOnce() {
+    try {
+      if (localStorage.getItem("thailand-trip-album-tip") === "1") return;
+      localStorage.setItem("thailand-trip-album-tip", "1");
+    } catch (err) {
+      if (albumTipOnce._shown) return;
+      albumTipOnce._shown = true;
+    }
+    showToast("想在相簿留底？撳『存入相簿』");
+  }
+
+  function albumFileName(type) {
+    const d = parseLocalInput(els.datetime.value);
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+    const ext = type && type.includes("png") ? "png" : type && (type.includes("heic") || type.includes("heif")) ? "heic" : "jpg";
+    return "thailand-trip-" + stamp + "." + ext;
+  }
+
+  async function albumShareFile(photo) {
+    if (photo && photo.originalFile instanceof File) {
+      const type = photo.originalFile.type || "image/jpeg";
+      return new File([photo.originalFile], albumFileName(type), { type });
+    }
+    const blob = photoBlob(photo);
+    if (!blob) return null;
+    return new File([blob], albumFileName("image/jpeg"), { type: "image/jpeg" });
+  }
+
+  function closeAlbumFallback() {
+    const box = document.getElementById("album-fallback");
+    const img = document.getElementById("album-fallback-image");
+    if (box) box.hidden = true;
+    if (img) {
+      if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+      img.removeAttribute("src");
+      img.dataset.url = "";
+    }
+  }
+
+  function openAlbumFallback(file) {
+    const box = document.getElementById("album-fallback");
+    const img = document.getElementById("album-fallback-image");
+    if (!box || !img) return;
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    const url = URL.createObjectURL(file);
+    img.dataset.url = url;
+    img.src = url;
+    box.hidden = false;
+  }
+
+  async function markPhotoSavedToAlbum(photo) {
+    if (!photo) return;
+    photo.savedToPhotos = true;
+    const expenseId = (state.lightbox && state.lightbox.expenseId) || state.sheet.editingId;
+    if (expenseId) {
+      const expense = state.expenses.find((row) => row.id === expenseId);
+      const stored = expense && (expense.photos || []).find((item) => item.id === photo.id);
+      if (stored) {
+        stored.savedToPhotos = true;
+        await TripDB.saveExpense({ ...expense, photos: await materializePhotos(expense.photos) });
+        state.expenses = await TripDB.listExpenses();
+      }
+    }
+    if (state.sheet.open) renderPreviews();
+    if (state.lightbox) {
+      const sourceEl = document.getElementById("lightbox-source");
+      if (sourceEl) sourceEl.innerHTML = photoBadgeHtml(photo);
+    } else if (!state.sheet.open) {
+      render();
+    }
+  }
+
+  async function savePhotoToAlbum(photo) {
+    const file = await albumShareFile(photo);
+    if (!file) {
+      showToast("相片搓唔到，可以重新加返");
+      return;
+    }
+    if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        await markPhotoSavedToAlbum(photo);
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        openAlbumFallback(file);
+      }
+      return;
+    }
+    openAlbumFallback(file);
+  }
+
+  async function addFiles(fileList, fromCamera) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     try {
+      let added = 0;
       for (const file of files) {
         if (!file.type.startsWith("image/") && file.type !== "") continue;
         const photo = await compressImage(file);
+        photo.source = fromCamera ? "camera" : "library";
         state.sheet.photos.push(photo);
+        added += 1;
       }
       render();
+      if (fromCamera && added) albumTipOnce();
     } catch (err) {
       showToast(err.message || "相片處理失敗");
     }
@@ -728,13 +932,7 @@
       originalAmountHKD: roundMoney(share.fullHKD),
       rate: rate(),
       datetime: parseLocalInput(els.datetime.value).toISOString(),
-      photos: state.sheet.photos.map((photo) => ({
-        id: photo.id || uid(),
-        blob: photo.blob,
-        mime: photo.mime || "image/jpeg",
-        width: photo.width || 0,
-        height: photo.height || 0,
-      })),
+      photos: await materializePhotos(state.sheet.photos),
       createdAt: existing ? existing.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -764,9 +962,15 @@
     if (!expense) return;
     const photo = (expense.photos || [])[photoIndex];
     const blob = photoBlob(photo);
-    if (!blob) return;
+    if (!blob) {
+      showToast("相片搓唔到，可以重新加返");
+      openSheet(expense);
+      return;
+    }
+    if (state.lightboxUrl) URL.revokeObjectURL(state.lightboxUrl);
     state.lightbox = { expenseId, photoIndex };
-    els.lightboxImage.src = blobUrl(blob);
+    state.lightboxUrl = URL.createObjectURL(blob);
+    els.lightboxImage.src = state.lightboxUrl;
     els.lightboxTitle.textContent = expenseTitle(expense);
     const pay = paymentOf(expense.payment);
     const payText = pay.emoji + " " + pay.label;
@@ -775,6 +979,8 @@
       : formatTHB(expense.amountTHB) + " · " + formatHKD(expense.amountHKD) + " · " + payText;
     els.lightboxDate.textContent = formatLongDate(expense.datetime);
     els.lightboxNote.textContent = expense.note || "冇備註";
+    const sourceEl = document.getElementById("lightbox-source");
+    if (sourceEl) sourceEl.innerHTML = photoBadgeHtml(photo);
     els.lightbox.hidden = false;
     document.body.classList.add("lightbox-open");
   }
@@ -783,6 +989,8 @@
     state.lightbox = null;
     els.lightbox.hidden = true;
     els.lightboxImage.removeAttribute("src");
+    if (state.lightboxUrl) URL.revokeObjectURL(state.lightboxUrl);
+    state.lightboxUrl = "";
     document.body.classList.remove("lightbox-open");
   }
 
@@ -852,12 +1060,15 @@
     for (const row of state.expenses) {
       const photos = [];
       for (const photo of row.photos || []) {
+        const blob = photoBlob(photo);
         photos.push({
           id: photo.id,
           mime: photo.mime || "image/jpeg",
           width: photo.width || 0,
           height: photo.height || 0,
-          dataUrl: photo.blob ? await blobToDataUrl(photo.blob) : "",
+          dataUrl: blob ? await blobToDataUrl(blob) : "",
+          source: photo.source === "camera" || photo.source === "library" ? photo.source : "",
+          savedToPhotos: Boolean(photo.savedToPhotos),
         });
       }
       expenses.push({ ...row, photos });
@@ -883,13 +1094,8 @@
     for (const row of payload.expenses) {
       const photos = [];
       for (const photo of row.photos || []) {
-        photos.push({
-          id: photo.id || uid(),
-          mime: photo.mime || "image/jpeg",
-          width: photo.width || 0,
-          height: photo.height || 0,
-          blob: photo.dataUrl ? await dataUrlToBlob(photo.dataUrl) : photo.blob,
-        });
+        const blob = photo.dataUrl ? await dataUrlToBlob(photo.dataUrl) : photo.blob;
+        photos.push(await materializePhoto({ ...photo, blob }));
       }
       const imported = { ...row, photos };
       if (!knownPayment(imported.payment)) imported.payment = "";
@@ -1184,13 +1390,28 @@
     });
     document.getElementById("btn-camera").addEventListener("click", () => els.cameraInput.click());
     document.getElementById("btn-library").addEventListener("click", () => els.libraryInput.click());
-    els.cameraInput.addEventListener("change", () => addFiles(els.cameraInput.files));
-    els.libraryInput.addEventListener("change", () => addFiles(els.libraryInput.files));
+    els.cameraInput.addEventListener("change", () => addFiles(els.cameraInput.files, true));
+    els.libraryInput.addEventListener("change", () => addFiles(els.libraryInput.files, false));
     els.previews.addEventListener("click", (event) => {
+      const saveBtn = event.target.closest("[data-save-photo]");
+      if (saveBtn) {
+        savePhotoToAlbum(state.sheet.photos[Number(saveBtn.dataset.savePhoto)]);
+        return;
+      }
       const btn = event.target.closest("[data-remove-photo]");
       if (!btn) return;
       state.sheet.photos.splice(Number(btn.dataset.removePhoto), 1);
       render();
+    });
+    document.getElementById("lightbox-save").addEventListener("click", () => {
+      if (!state.lightbox) return;
+      const expense = state.expenses.find((row) => row.id === state.lightbox.expenseId);
+      const photo = expense && (expense.photos || [])[state.lightbox.photoIndex];
+      savePhotoToAlbum(photo);
+    });
+    document.getElementById("album-fallback-close").addEventListener("click", closeAlbumFallback);
+    document.getElementById("album-fallback").addEventListener("click", (event) => {
+      if (event.target.id === "album-fallback") closeAlbumFallback();
     });
     els.main.addEventListener("click", async (event) => {
       const photoBtn = event.target.closest("[data-photo-expense]");
@@ -1262,7 +1483,8 @@
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        if (!els.lightbox.hidden) closeLightbox();
+        if (!document.getElementById("album-fallback").hidden) closeAlbumFallback();
+        else if (!els.lightbox.hidden) closeLightbox();
         else if (state.share.open) closeShareSheet();
         else if (state.calc.open) closeCalculator();
         else if (state.sheet.open) closeSheet();
