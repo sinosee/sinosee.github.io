@@ -193,14 +193,17 @@
     const trips = sortedTrips();
     const sortLabel = state.settings.sortMode === "newest" ? "由新到舊" : state.settings.sortMode === "custom" ? "自訂次序" : "由舊到新";
     els.app.innerHTML = `
-      <header class="topbar">
-        <div class="brand">
-          <h1>情侶旅行機票簿</h1>
-          <p>${escapeHtml(passengerLine())} 的甜蜜回憶</p>
+      <section class="hero-banner">
+        ${CoupleArt.cover()}
+        <div class="hero-overlay">
+          <div class="brand">
+            <h1>情侶旅行機票簿</h1>
+            <p>${escapeHtml(passengerLine())} 的甜蜜回憶</p>
+          </div>
+          <button type="button" class="icon-btn" data-action="open-settings" aria-label="設定">⚙</button>
         </div>
-        <button type="button" class="icon-btn" data-action="open-settings" aria-label="設定">⚙</button>
-      </header>
-      ${headerMascots()}
+      </section>
+      ${state.settings.mascot === "all" ? "" : headerMascots()}
       <div class="toolbar">
         <button type="button" class="chip-btn" data-action="toggle-sort">${escapeHtml(sortLabel)}</button>
         <button type="button" class="chip-btn ${state.reorder ? "is-active" : ""}" data-action="toggle-reorder">${state.reorder ? "完成調動" : "調動次序"}</button>
