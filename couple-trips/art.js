@@ -1,76 +1,34 @@
 (function (global) {
-  const STROKE = "#C9899A";
-  const CREAM = "#FFF7F4";
-  const EAR = "#FFD0DC";
-  const BLUSH = "#F7B3C4";
-  const INK = "#5A3B47";
+  const MASCOT_ALT = {
+    bunny: "戴粉紅機長帽、捧住心心的兔仔",
+    kitten: "戴粉紅頸巾、拖住喼的貓仔",
+    puppy: "戴粉紅太陽帽、摺紙飛機的狗仔",
+  };
 
-  function svgWrap(inner, extra) {
-    return `<svg class="mascot-svg" viewBox="0 0 120 120" aria-hidden="true" ${extra || ""}>${inner}</svg>`;
+  function mascotImg(kind, extraClass) {
+    const id = kind === "kitten" || kind === "puppy" ? kind : "bunny";
+    return `
+      <picture class="mascot-picture ${extraClass || ""}">
+        <source srcset="./assets/${id}.webp" type="image/webp">
+        <img class="mascot-img" src="./assets/${id}.png" alt="${MASCOT_ALT[id]}" width="512" height="512">
+      </picture>
+    `;
   }
 
   function bunny() {
-    return svgWrap(`
-      <ellipse cx="40" cy="30" rx="13" ry="28" fill="${CREAM}" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="80" cy="30" rx="13" ry="28" fill="${CREAM}" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="40" cy="32" rx="6.5" ry="18" fill="${EAR}"/>
-      <ellipse cx="80" cy="32" rx="6.5" ry="18" fill="${EAR}"/>
-      <circle cx="60" cy="74" r="33" fill="${CREAM}" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="38" cy="80" rx="8" ry="5.5" fill="${BLUSH}" opacity=".85"/>
-      <ellipse cx="82" cy="80" rx="8" ry="5.5" fill="${BLUSH}" opacity=".85"/>
-      <circle cx="48" cy="70" r="4.2" fill="${INK}"/>
-      <circle cx="72" cy="70" r="4.2" fill="${INK}"/>
-      <circle cx="49.4" cy="68.6" r="1.4" fill="#fff"/>
-      <circle cx="73.4" cy="68.6" r="1.4" fill="#fff"/>
-      <ellipse cx="60" cy="80" rx="4.2" ry="3.2" fill="#E87A90"/>
-      <path d="M60 83.2c-3.4 3.6-8.2 3.4-8.2 3.4M60 83.2c3.4 3.6 8.2 3.4 8.2 3.4" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="60" cy="98" r="3" fill="#FFD6E2"/>
-    `);
+    return mascotImg("bunny");
   }
 
   function kitten() {
-    return svgWrap(`
-      <path d="M30 50 L38 18 L54 42 Z" fill="${CREAM}" stroke="${STROKE}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M90 50 L82 18 L66 42 Z" fill="${CREAM}" stroke="${STROKE}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M36 44 L40 26 L50 42 Z" fill="${EAR}"/>
-      <path d="M84 44 L80 26 L70 42 Z" fill="${EAR}"/>
-      <circle cx="60" cy="72" r="33" fill="${CREAM}" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="38" cy="80" rx="8" ry="5.5" fill="${BLUSH}" opacity=".85"/>
-      <ellipse cx="82" cy="80" rx="8" ry="5.5" fill="${BLUSH}" opacity=".85"/>
-      <ellipse cx="48" cy="70" rx="4.4" ry="5.2" fill="${INK}"/>
-      <ellipse cx="72" cy="70" rx="4.4" ry="5.2" fill="${INK}"/>
-      <circle cx="49.5" cy="68.4" r="1.4" fill="#fff"/>
-      <circle cx="73.5" cy="68.4" r="1.4" fill="#fff"/>
-      <path d="M56 80.5 L60 84 L64 80.5" fill="#E87A90"/>
-      <path d="M60 84c-3 3.2-7.4 3.2-7.4 3.2M60 84c3 3.2 7.4 3.2 7.4 3.2" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
-      <path d="M28 74h14M28 80h13M92 74H78M92 80H79" stroke="${STROKE}" stroke-width="1.8" stroke-linecap="round"/>
-    `);
+    return mascotImg("kitten");
   }
 
   function puppy() {
-    return svgWrap(`
-      <ellipse cx="28" cy="62" rx="14" ry="22" fill="#F3D2C4" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="92" cy="62" rx="14" ry="22" fill="#F3D2C4" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="28" cy="64" rx="7" ry="13" fill="#E8B8A8"/>
-      <ellipse cx="92" cy="64" rx="7" ry="13" fill="#E8B8A8"/>
-      <circle cx="60" cy="70" r="33" fill="${CREAM}" stroke="${STROKE}" stroke-width="3"/>
-      <ellipse cx="60" cy="84" rx="16" ry="13" fill="#FFF1EA"/>
-      <ellipse cx="38" cy="76" rx="8" ry="5.5" fill="${BLUSH}" opacity=".85"/>
-      <ellipse cx="82" cy="76" rx="8" ry="5.5" fill="${BLUSH}" opacity=".85"/>
-      <circle cx="48" cy="66" r="4.2" fill="${INK}"/>
-      <circle cx="72" cy="66" r="4.2" fill="${INK}"/>
-      <circle cx="49.4" cy="64.6" r="1.4" fill="#fff"/>
-      <circle cx="73.4" cy="64.6" r="1.4" fill="#fff"/>
-      <ellipse cx="60" cy="80" rx="5" ry="3.6" fill="${INK}"/>
-      <path d="M60 83.6c-3.2 3.4-7.6 3-7.6 3M60 83.6c3.2 3.4 7.6 3 7.6 3" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
-      <ellipse cx="60" cy="91" rx="3.4" ry="4.2" fill="#E87A90"/>
-    `);
+    return mascotImg("puppy");
   }
 
   function mascot(kind) {
-    if (kind === "kitten") return kitten();
-    if (kind === "puppy") return puppy();
-    return bunny();
+    return mascotImg(kind);
   }
 
   function trio() {
@@ -80,6 +38,15 @@
         <div class="trio-pet trio-kitten">${kitten()}</div>
         <div class="trio-pet trio-puppy">${puppy()}</div>
       </div>
+    `;
+  }
+
+  function cover() {
+    return `
+      <picture class="cover-picture">
+        <source srcset="./assets/cover.webp" type="image/webp">
+        <img class="cover-img" src="./assets/cover.jpg" alt="兔仔、貓仔同狗仔坐粉紅飛機飛過雲海" width="1280" height="720">
+      </picture>
     `;
   }
 
@@ -181,5 +148,5 @@
       .replace(/"/g, "&quot;");
   }
 
-  global.CoupleArt = { bunny, kitten, puppy, mascot, trio, plane, barcode, stamp };
+  global.CoupleArt = { bunny, kitten, puppy, mascot, trio, cover, plane, barcode, stamp };
 })(window);

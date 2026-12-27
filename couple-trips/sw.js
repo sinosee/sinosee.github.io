@@ -1,4 +1,4 @@
-const CACHE = "couple-trips-v1";
+const CACHE = "couple-trips-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,14 @@ const ASSETS = [
   "./db.js",
   "./art.js",
   "./manifest.webmanifest",
+  "./assets/cover.webp",
+  "./assets/cover.jpg",
+  "./assets/bunny.webp",
+  "./assets/bunny.png",
+  "./assets/kitten.webp",
+  "./assets/kitten.png",
+  "./assets/puppy.webp",
+  "./assets/puppy.png",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
