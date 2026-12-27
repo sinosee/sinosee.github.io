@@ -355,7 +355,7 @@
   }
 
   function brokenPhotoHtml(className) {
-    return `<div class="${className} photo-broken">相片搓唔到，可以重新加返</div>`;
+    return `<div class="${className} photo-broken">相片搵唔到，可以重新加返</div>`;
   }
 
   function photoSourceLabel(photo) {
@@ -806,7 +806,7 @@
       if (albumTipOnce._shown) return;
       albumTipOnce._shown = true;
     }
-    showToast("想在相簿留底？撳『存入相簿』");
+    showToast("想喜相簿留底？撳『存入相簿』");
   }
 
   function albumFileName(type) {
@@ -874,7 +874,7 @@
   async function savePhotoToAlbum(photo) {
     const file = await albumShareFile(photo);
     if (!file) {
-      showToast("相片搓唔到，可以重新加返");
+      showToast("相片搵唔到，可以重新加返");
       return;
     }
     if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
@@ -963,7 +963,7 @@
     const photo = (expense.photos || [])[photoIndex];
     const blob = photoBlob(photo);
     if (!blob) {
-      showToast("相片搓唔到，可以重新加返");
+      showToast("相片搵唔到，可以重新加返");
       openSheet(expense);
       return;
     }
