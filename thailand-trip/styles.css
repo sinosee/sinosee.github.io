@@ -20,7 +20,20 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-html, body { margin: 0; min-height: 100%; overflow-x: hidden; }
+html, body {
+  margin: 0;
+  min-height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+body.sheet-open,
+body.calc-open,
+body.share-open,
+body.lightbox-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 body {
   color: var(--ink);
   font-family: "Huninn", "PingFang TC", "Hiragino Sans CNS", "Noto Sans CJK TC", sans-serif;
@@ -458,11 +471,26 @@ img { max-width: 100%; display: block; }
 }
 .settings-card input, .field input, .field textarea, .amount-input {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border: 1.5px solid var(--line);
   background: #fff;
   border-radius: 16px;
   padding: 12px 14px;
   outline: none;
+  font-size: 16px;
+}
+#datetime-input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.field, fieldset.field {
+  min-width: 0;
+  max-width: 100%;
 }
 .settings-card input:focus, .field input:focus, .field textarea:focus, .amount-input:focus {
   border-color: var(--orange);
@@ -498,18 +526,26 @@ img { max-width: 100%; display: block; }
 }
 .sheet {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   bottom: 0;
   width: min(430px, 100%);
+  max-width: 100%;
+  margin: 0 auto;
   max-height: min(92dvh, 860px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   background: #fffaf3;
   border-radius: 28px 28px 0 0;
   padding: 10px 16px calc(18px + var(--safe-bottom));
   z-index: 45;
   box-shadow: 0 -12px 30px rgba(120, 70, 20, 0.16);
 }
+.sheet, .sheet * { max-width: 100%; }
+.sheet input, .sheet textarea, .sheet button, .sheet select { max-width: 100%; }
 .sheet-handle {
   width: 46px;
   height: 5px;
@@ -714,6 +750,12 @@ img { max-width: 100%; display: block; }
   flex-direction: column;
   padding: calc(18px + var(--safe-top)) 16px calc(18px + var(--safe-bottom));
   color: #fff;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 .lightbox[hidden], .sheet[hidden], .sheet-backdrop[hidden], .toast[hidden], .modal-backdrop[hidden],
 .calc-sheet[hidden], .calc-backdrop[hidden], .share-sheet[hidden], .share-backdrop[hidden] {
@@ -735,12 +777,18 @@ body.share-open .tabbar {
 }
 .share-sheet {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   bottom: 0;
   width: min(430px, 100%);
+  max-width: 100%;
+  margin: 0 auto;
   max-height: min(94dvh, 900px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   background: #fffaf3;
   border-radius: 28px 28px 0 0;
   padding: 10px 16px calc(18px + var(--safe-bottom));
@@ -790,12 +838,18 @@ body.share-open .tabbar {
 }
 .calc-sheet {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   bottom: 0;
   width: min(430px, 100%);
+  max-width: 100%;
+  margin: 0 auto;
   max-height: min(94dvh, 860px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   background: #fffaf3;
   border-radius: 28px 28px 0 0;
   padding: 10px 16px calc(18px + var(--safe-bottom));
