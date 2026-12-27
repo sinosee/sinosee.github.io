@@ -1,4 +1,4 @@
-const CACHE = "thailand-trip-v4";
+const CACHE = "thailand-trip-v5";
 const ASSETS = [
   "./",
   "./index.html",

@@ -131,7 +131,60 @@ img { max-width: 100%; display: block; }
   letter-spacing: -0.03em;
   line-height: 1;
 }
-.summary-hkd { margin: 8px 0 16px; font-size: 16px; opacity: 0.95; }
+.summary-hkd { margin: 8px 0 12px; font-size: 16px; opacity: 0.95; }
+.summary-pay {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.summary-pay-tile {
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 8px 5px 7px;
+  text-align: center;
+}
+.summary-pay-tile span {
+  display: block;
+  font-size: 11px;
+  line-height: 1.2;
+  opacity: 0.94;
+  white-space: nowrap;
+}
+.summary-pay-tile strong {
+  display: block;
+  margin-top: 3px;
+  font-family: Nunito, Huninn, sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.summary-pay-tile em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+.summary-unassigned {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.summary-unassigned strong { font-family: Nunito, Huninn, sans-serif; }
+.summary-unassigned small {
+  display: block;
+  margin-top: 2px;
+  opacity: 0.88;
+  font-size: 11px;
+}
 .summary-pills {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -469,6 +522,20 @@ img { max-width: 100%; display: block; }
   color: #fff;
   font-size: 12px;
 }
+.pay-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff1dc;
+  color: #b86116;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pay-badge.is-unset {
+  background: #f3e6d6;
+  color: var(--muted);
+}
 .orig-amt {
   display: block;
   margin-top: 2px;
@@ -486,6 +553,28 @@ img { max-width: 100%; display: block; }
 .chip.is-active {
   background: #d9781d;
   color: #fff;
+}
+.pay-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pay-seg .chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 8px 4px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+.pay-seg .chip .pay-emoji { font-size: 18px; line-height: 1; }
+.pay-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 .photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .photo-btn {
